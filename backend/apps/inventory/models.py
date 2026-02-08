@@ -7,10 +7,9 @@ class InventoryItem(models.Model):
     quantity = models.IntegerField(default=0)
     unit = models.CharField(max_length=20, default="pcs") # ml, mg, boxes, etc.
     location = models.CharField(max_length=100)
-    last_updated = models.DateTimeField(auto_now=True)
     check_cycle = models.IntegerField()
-    desired_stock = models.IntegerField(default=10)
     threshold = models.IntegerField(default=5)
+    last_updated = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
