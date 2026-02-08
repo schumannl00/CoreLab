@@ -12,14 +12,14 @@ This project is an internal **Lab Wiki and Resource Management System** designed
     * **WorkTime App**: Tracking research hours.
     * **Personal Calendar**: View personal events, book vacation and worktrips (will auto book 8h for the days)
     * **DICOM Converter**: Research data utility for converting medical imaging formats.
-    * **Device Booking Calendar **:  
+    * **Device Booking Calendar**:  Calendar for booking special devices, apart from the quickbook from the landing page
 ### Technologies Used
 
 #### Backend
 * **Django (Python)**: Robust framework for the core API and authentication logic.
 * **uv**: Used for modern, high-performance Python package and environment management.
 * **Django Rest Framework (DRF)**: Powers the API endpoints for wiki data and document management.
-* **SQLite**: Lightweight development database.
+* **SQLite**: Lightweight development database. (Probably fine for a small lab team, might switch to Postgres later on)
 
 #### Frontend
 * **React**: Modern SPA architecture for a fast, fluid user experience.
