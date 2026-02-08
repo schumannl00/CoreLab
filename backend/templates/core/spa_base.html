@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zesbo Lab Wiki</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        blue: { 50: '#f0f7ff', 100: '#e0effe', 200: '#bae0fd', 500: '#3b82f6', 600: '#1d4ed8', 700: '#1d46d0', 900: '#1e3a8a' },
+                        slate: { 900: '#0f172a' }
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        .nav-transition { transition: all 0.2s ease-in-out; }
+    </style>
+    <script>
+    window.USER_DATA = "{{ user_json|safe }}"
+</script>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased overflow-hidden">
+
+    <div id="root"></div>
+
+    <script>
+    window.LAB_CONFIG = {
+        user: {
+            username: "{{ user.username }}",
+            fullName: "{{ user.get_full_name|default:user.username }}",
+            initials: "{{ user.username|slice:':2'|upper }}",
+            // This ensures JS gets a real boolean true/false, not a string "True"/"False"
+            isAuthenticated: "{{ user.is_authenticated|yesno:'true,false' }}"
+        },
+        csrfToken: "{{ csrf_token }}",
+    };
+</script>
+
+   {% if debug %}
+    <script type="module">
+        import RefreshRuntime from 'http://localhost:5173/@react-refresh'
+        RefreshRuntime.injectIntoGlobalHook(window)
+        window.$RefreshReg$ = () => {}
+        window.$RefreshSig$ = () => (type) => type
+        window.__vite_plugin_react_preamble_installed__ = true
+    </script>
+    <script type="module" src="http://localhost:5173/src/entries/main.jsx"></script>
+{% else %}
+    <script type="module" src="{% static 'dist/main.js' %}"></script>
+{% endif %}
+</body>
+</html>

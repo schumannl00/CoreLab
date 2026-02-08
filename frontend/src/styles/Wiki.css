@@ -1,0 +1,164 @@
+/* Combined & Cleaned Dashboard CSS */
+
+:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  color-scheme: light; /* Forces light mode behavior */
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: #f8fafc; /* Slate-50 */
+}
+
+/* 1. Global Reset - Fixes the "Purple" links and weird alignment */
+a {
+  text-decoration: none;
+  color: inherit; 
+}
+
+/* Fixes the icon misalignment you noticed */
+svg, img {
+  display: inline-block;
+  vertical-align: text-bottom; /* Better for icons next to text */
+  shape-rendering: auto;
+}
+
+.fc .fc-toolbar-title {
+  color: #0f172a; /* Slate-900 */
+  font-weight: 800;
+}
+
+.fc .fc-button-primary {
+  background-color: white !important;
+  color: #475569 !important;
+  border: 1px solid #e2e8f0 !important;
+  font-weight: 600 !important;
+  text-transform: capitalize !important;
+  border-radius: 0.75rem !important;
+}
+
+.fc .fc-button-primary:hover {
+  background-color: #f1f5f9 !important;
+  color: #0369a1 !important;
+}
+
+/* Highlight the current day in the calendar with Lab Blue */
+.fc .fc-day-today {
+  background: rgba(3, 105, 161, 0.04) !important;
+}
+
+/* 5. Input Refinement */
+input {
+  border-radius: 0.75rem !important;
+  border: 1px solid #cbd5e1 !important;
+  padding: 0.5rem 0.75rem !important;
+}
+
+input:focus {
+  outline: none !important;
+  border-color: #0369a1 !important;
+  box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.1) !important;
+}
+
+/* --- BUTTONS --- */
+
+/* 1. Primary Action (Save, Confirm, Book) */
+.btn-primary {
+  background-color: #0284c7; /* Sky-600 */
+  color: white !important;
+  padding: 0.6rem 1.5rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 6px -1px rgba(2, 132, 199, 0.15);
+}
+
+.btn-primary:hover {
+  background-color: #0369a1; /* Sky-700 */
+  transform: translateY(-1px);
+  box-shadow: 0 10px 15px -3px rgba(2, 132, 199, 0.2);
+}
+
+/* 2. Secondary/Cancel Action (Neutral) */
+.btn-cancel, .btn-secondary {
+  background-color: white;
+  color: #475569 !important; /* Slate-600 */
+  padding: 0.6rem 1.5rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  border: 1px solid #e2e8f0;
+  transition: all 0.2s;
+}
+
+.btn-cancel:hover, .btn-secondary:hover {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #1e293b !important;
+}
+
+/* 3. Destructive Action (Delete, Remove) */
+.btn-delete {
+  background-color: #fff1f2; /* Rose-50 */
+  color: #e11d48 !important; /* Rose-600 */
+  padding: 0.5rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid #ffe4e6;
+  font-weight: 600;
+  font-size: 0.875rem;
+  transition: all 0.2s;
+}
+
+.btn-delete:hover {
+  background-color: #ffe4e6;
+  border-color: #fb7185;
+  color: #be123c !important;
+}
+
+/* 4. Utility/Reset Action (Small/Subtle) */
+.btn-reset {
+  background-color: transparent;
+  color: #64748b !important; /* Slate-500 */
+  padding: 0.4rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+
+.btn-reset:hover {
+  background-color: #f1f5f9;
+  color: #0284c7 !important;
+}
+
+/* 5. Selected State (Active Filters/Tabs) */
+.btn-selected {
+  background-color: #f0f9ff; /* Sky-50 */
+  color: #0369a1 !important;
+  border: 1.5px solid #0ea5e9;
+  padding: 0.6rem 1.5rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+}
+
+
+
+@keyframes slideUpFade {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.animate-bounce-in {
+  animation: slideUpFade 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}

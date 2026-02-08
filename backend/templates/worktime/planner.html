@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6"> 
+
+    <div id="react-root-planner"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+    {% if debug %}
+        <script type="module">
+            import RefreshRuntime from 'http://localhost:5173/@react-refresh'
+            RefreshRuntime.injectIntoGlobalHook(window)
+            window.$RefreshReg$ = () => {}
+            window.$RefreshSig$ = () => (type) => type
+            window.__vite_plugin_react_preamble_installed__ = true
+        </script>
+        <script type="module" src="http://localhost:5173/src/entries/calendar.jsx"></script>
+    {% else %}
+        <script type="module" src="{% static 'dist/calendar.js' %}"></script>
+    {% endif %}
+{% endblock %}

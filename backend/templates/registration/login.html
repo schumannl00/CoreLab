@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+  <meta charset="UTF-8">
+  <title>Lab Intranet – Sign in</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="min-h-screen bg-slate-50">
+
+<div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
+
+  <!-- LEFT SIDE: BRAND / INFO -->
+  <div class="hidden lg:flex flex-col justify-between p-12 bg-slate-900 text-slate-100">
+
+    <div>
+      <!-- LOGO / LAB NAME -->
+      <div class="flex items-center gap-4 mb-10">
+        <img src="{% static 'img/ZESBO.png' %}" alt="Logo"
+             class="h-12 w-auto">
+        <div>
+          <h1 class="text-xl font-semibold tracking-wide">
+           Zentrum zur Erforschung der Stütz- und Bewegungsorgane
+          </h1>
+          <p class="text-sm text-slate-400">
+            Internes Wiki und Tools 
+          </p>
+        </div>
+      </div>
+
+      <!-- INTRO -->
+      <p class="text-slate-300 leading-relaxed max-w-md">
+        This intranet provides access to internal documentation,
+        scheduling tools, and work-time tracking for lab members. .... 
+      </p>
+
+      <!-- DYNAMIC BLOCK -->
+      <div class="mt-12">
+        <h2 class="text-sm uppercase tracking-wider text-slate-400 mb-3">
+          Latest update
+        </h2>
+
+        <!-- Example dynamic content -->
+        <div class="bg-slate-800/60 rounded-xl p-5 border border-slate-700">
+          <p class="text-slate-200 font-medium">
+            {{ latest_publication.title|default:"Recent publication title" }}
+          </p>
+          <p class="text-slate-400 text-sm mt-1">
+            {{ latest_publication.authors|default:"Author list" }}
+          </p>
+          <p class="text-slate-500 text-xs mt-2">
+            {{ latest_publication.year|default:"2026" }}
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="text-xs text-slate-500">
+      © {{ now|date:"Y" }} Zentrum zur Erforschung der Stütz- und Bewegungsorgane - Internes Tool
+    </div>
+
+  </div>
+
+  <!-- RIGHT SIDE: LOGIN -->
+  <div class="flex items-center justify-center p-6">
+
+    <div class="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-8">
+
+      <h2 class="text-2xl font-semibold text-slate-800 mb-2">
+        Sign in
+      </h2>
+      <p class="text-sm text-slate-500 mb-6">
+        Use your lab account to continue.
+      </p>
+
+      {% if form.errors %}
+        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          Invalid username or password.
+        </div>
+      {% endif %}
+
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">
+            Username
+          </label>
+          <input type="text" name="username" autofocus required
+            class="w-full rounded-lg border border-slate-200 bg-white
+                   focus:border-slate-400 focus:ring-2 focus:ring-slate-200">
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">
+            Password
+          </label>
+          <input type="password" name="password" required
+            class="w-full rounded-lg border border-slate-200 bg-white
+                   focus:border-slate-400 focus:ring-2 focus:ring-slate-200">
+        </div>
+
+        <button type="submit"
+          class="w-full mt-4 px-4 py-2 rounded-lg
+                 bg-blue-600 text-white text-sm font-medium
+                 hover:bg-blue-700 transition">
+          Sign in
+        </button>
+      </form>
+
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>
