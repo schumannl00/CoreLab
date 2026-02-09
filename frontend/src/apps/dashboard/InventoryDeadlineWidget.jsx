@@ -12,7 +12,7 @@ const InventoryDeadlineWidget = () => {
       .then(res => res.json())
       .then(data => {
         
-        const urgent = data.filter(item => item.check_status.days_left <= 3)
+        const urgent = data.filter(item => item.check_status.days_left <= 2)
           .sort((a, b) => a.check_status.days_left - b.check_status.days_left);
         setUrgentItems(urgent.slice(0, 10)); // Limit to top 10 for the bento look, expand to higher number if needed, but if 5 pile up one should switch anyway 
         setLoading(false);
@@ -31,8 +31,8 @@ const InventoryDeadlineWidget = () => {
           Inventory - Upcoming Checks 
         </div>
         {urgentItems.length > 0 && (
-          <span className="bg-red-100 text-red-600 text-[10px] px-2 py-0.5 rounded-full font-bold">
-            {urgentItems.length} Need checking 
+          <span className="bg-rose-100 text-rose-400 text-[9px] px-2 py-0.5 rounded-full font-bold">
+            {urgentItems.length} Need checking in the next 2 days
           </span>
         )}
       </div>
@@ -47,7 +47,7 @@ const InventoryDeadlineWidget = () => {
               className="group flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-all"
             >
               <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-lg ${item.check_status.days_left <= 0 ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
+                <div className={`p-2 rounded-lg ${item.check_status.days_left < 0 ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
                   <AlertCircle size={18} />
                 </div>
                 <div className="flex flex-col">
@@ -61,8 +61,12 @@ const InventoryDeadlineWidget = () => {
               </div>
               <div className="text-right flex items-center gap-2">
                 <div className="flex flex-col items-end">
-                   <span className={`text-[10px] font-black lowecase ${item.check_status.days_left <= 0 ? 'text-red-600' : 'text-slate-500'}`}>
-                     {item.check_status.days_left <= 0 ? 'Overdue' : `In ${item.check_status.days_left} d`}
+                   <span className={`text-[10px] font-black lowecase ${item.check_status.days_left < 0 ? 'text-red-600' : 'text-slate-500'}`}>
+                    {item.check_status.days_left < 0 
+                          ? 'Overdue' 
+                          : item.check_status.days_left === 0 
+                            ? 'Today' 
+                            : `In ${item.check_status.days_left} d`}
                    </span>
                 </div>
                 <ChevronRight size={14} className="text-slate-300 group-hover:text-blue-400 transition-all" />

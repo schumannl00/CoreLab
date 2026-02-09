@@ -213,7 +213,7 @@ export default function TripCalendar() {
   };
 
   return (
-    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-[85vh] flex flex-col relative">
+    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-[100vh] flex flex-col relative">
       
        <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
@@ -245,11 +245,13 @@ export default function TripCalendar() {
           height="100%"
           slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
           eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
-          slotMinTime="06:00:00"
-          slotMaxTime="22:00:00"
+          slotMinTime="05:00:00"
+          slotMaxTime="24:00:00"
           allDaySlot={true}
           nowIndicator={true}
           snapDuration="00:10:00"
+          firstDay={1}
+          
         />
       </div>
 

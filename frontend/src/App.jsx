@@ -4,7 +4,7 @@ import LabChat from './apps/dashboard/LabChat';
 import WikiDetail from './apps/WikiDetail';
 import Calendar from './apps/Calendar.jsx'
 import WorkTimeApp from './apps/WorktimeApp.jsx'
-import DocumentStore from './apps/DocumentStore.jsx'
+import DocumentStore from './apps/documents/DocumentStore.jsx'
 import DICOMConverter from './apps/ImageConverter';
 import DeviceStatusIsland from './apps/dashboard/DeviceStatusIsland.jsx';
 import DeviceCalendar from './apps/DeviceCalendar.jsx'
@@ -12,6 +12,8 @@ import InventoryList from './apps/InventoryList.jsx';
 import InventoryForm from './apps/EditItem.jsx';
 import InventoryDeadlineWidget from './apps/dashboard/InventoryDeadlineWidget.jsx';
 import DayViewWidget from './apps/dashboard/CalendarWidget';
+import RecentResearchWidget from './apps/documents/PubWidget.jsx';
+import PublicationLibrary from './apps/documents/Publications.jsx';
 import './styles/Wiki.css'
 import {ToastProvider} from '../components/ToastContext.jsx'
 import axios from 'axios';
@@ -92,7 +94,11 @@ export default function App() {
                       <DayViewWidget/>
                     </div>
                   </div>
-                </div>
+                      <div className="w-full">
+                      <RecentResearchWidget />
+                    </div>
+
+                        </div>
 
                 
                 <div className="flex-1 min-w-[350px]">
@@ -114,6 +120,8 @@ export default function App() {
              <Route path="/inventory" element={<ProtectedRoute user={window.LAB_CONFIG?.user}> <InventoryList /> </ProtectedRoute>} />
         <Route path="/inventory/edit/:itemId" element={<ProtectedRoute user={window.LAB_CONFIG?.user}><InventoryForm /> </ProtectedRoute>} />
         <Route path="/inventory/add" element={<ProtectedRoute user={window.LAB_CONFIG?.user}><InventoryForm /> </ProtectedRoute>} />
+          <Route path="/publications" element={<ProtectedRoute user={window.LAB_CONFIG?.user}> <PublicationLibrary /> </ProtectedRoute>} />
+          
           </Routes>
         </main>
       </div>

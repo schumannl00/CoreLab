@@ -74,7 +74,7 @@ const DayViewWidget = () => {
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
             <Inbox size={32} strokeWidth={1.5} className="mb-2" />
-            <p className="text-xs font-medium italic">Keine Termine für heute</p>
+            <p className="text-xs font-medium italic">Nothing set for today</p>
           </div>
         )}
       </div>

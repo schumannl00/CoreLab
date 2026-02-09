@@ -27,10 +27,13 @@ export default function LabChat() {
    });
     const inputRef = useRef(null);
     const messagesEndRef = useRef(null); // Added this for auto-scroll
-
+    const scrollContainerRef = useRef(null);
     
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        if (scrollContainerRef.current) {
+            // Manually set the scroll position to the very bottom
+            scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
     };
 
     const fetchNotes = async () => {
@@ -101,7 +104,7 @@ export default function LabChat() {
         <div className="flex flex-col h-full bg-slate-200/30" >
             
             {/* MESSAGES LIST */}
-            <div className="flex-grow overflow-y-auto p-4 space-y-4">
+            <div  ref={scrollContainerRef} className="flex-grow overflow-y-auto p-4 space-y-4">
                 {notes.slice().reverse().map(note => ( // Reverse if your API sends newest first
                     <div 
                         key={note.id} 

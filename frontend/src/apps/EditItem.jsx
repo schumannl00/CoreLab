@@ -145,7 +145,7 @@ export default function InventoryForm () {
           {/* Threshold & Cycle - Restricted */}
           <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-100 space-y-4 md:col-span-2 grid grid-cols-2 gap-4">
              <div className="col-span-2 flex items-center gap-2 text-blue-800 font-bold text-sm">
-                <AlertCircle size={16} /> Configuration for Admins {isRestricted && "(Nur Manager)"}
+                <AlertCircle size={16} /> Configuration  {isRestricted && "for Admins only"}
              </div>
              <div>
                 <label className="block text-[10px] font-bold text-blue-600 uppercase mb-1">Threshold</label>

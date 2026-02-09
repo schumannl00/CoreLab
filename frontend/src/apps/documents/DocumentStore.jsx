@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef , requestAnimationFrame
 import axios from 'axios';
 import { renderAsync } from 'docx-preview';
 import { FileText, Download, Trash2, X, RotateCcw } from 'lucide-react';
-import InlineConfirm from '../../components/InlineConfirm';
+
 
 const DocumentStore = () => {
   const [docs, setDocs] = useState([]);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Plus, Clock, Calculator, Calendar, Edit2, Target } from 'lucide-react';
+import { X, Plus, Clock, Calculator, Calendar, Edit2, Target, Download } from 'lucide-react';
 
 function getCookie(name) {
   let cookieValue = null;
@@ -32,6 +32,35 @@ const Toast = ({ message, type, onClose }) => {
       <span className="text-sm font-medium">{message}</span>
     </div>
   );
+};
+
+const exportToCSV = (data) => {
+  if (!data || data.length === 0) return;
+
+  // 1. Column Headers
+  const headers = ['Date', 'Start Time', 'End Time', 'Duration (h)', 'Task Note'];
+  
+  // 2. Map data to your specific keys
+  const csvRows = data.map(item => [
+    item.date,
+    item.start_time || '',
+    item.end_time || '',
+    item.hours,
+    // We wrap the note in quotes to prevent commas from breaking the columns
+    `"${(item.note || '').replace(/"/g, '""')}"` 
+  ].join(','));
+
+  // 3. Assemble and Download
+  const csvContent = "\uFEFF" + [headers.join(','), ...csvRows].join('\n'); // \uFEFF helps Excel with German characters
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  
+  link.setAttribute('href', url);
+  link.setAttribute('download', `timesheet_export_${new Date().toISOString().split('T')[0]}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 };
 
 export default function WorkTimeApp() {
@@ -257,22 +286,32 @@ export default function WorkTimeApp() {
       </div>
 
       {/* TOOLBAR */}
-      <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-        <div className="flex gap-2 items-center bg-slate-50 p-2 rounded-lg">
-            <span className="text-xs font-bold text-slate-400 uppercase ml-2">Filter</span>
-            <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
-                   value={filterStart} onChange={e => setFilterStart(e.target.value)} />
-            <span className="text-slate-400">-</span>
-            <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
-                   value={filterEnd} onChange={e => setFilterEnd(e.target.value)} />
-            {(filterStart || filterEnd) && 
-                <button onClick={() => {setFilterStart(''); setFilterEnd('')}} className="text-xs text-blue-600 font-bold px-2 hover:underline">Clear</button>
-            }
-        </div>
-        <button onClick={openNewModal} className="bg-slate-900 text-white px-6 py-2.5 rounded-lg hover:bg-slate-800 flex items-center gap-2 shadow-md transition-all active:scale-95">
-            <Plus size={18} /> Log Time
-        </button>
-      </div>
+     <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+  <div className="flex gap-2 items-center bg-slate-50 p-2 rounded-lg">
+    <span className="text-xs font-bold text-slate-400 uppercase ml-2">Filter</span>
+    <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
+           value={filterStart} onChange={e => setFilterStart(e.target.value)} />
+    <span className="text-slate-400">-</span>
+    <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
+           value={filterEnd} onChange={e => setFilterEnd(e.target.value)} />
+    {(filterStart || filterEnd) && 
+        <button onClick={() => {setFilterStart(''); setFilterEnd('')}} className="text-xs text-blue-600 font-bold px-2 hover:underline">Clear</button>
+    }
+  </div>
+
+  <div className="flex gap-3"> {/* Container for buttons */}
+    <button 
+      onClick={() => exportToCSV(filteredEntries)} 
+      className="bg-white text-slate-600 border border-slate-200 px-4 py-2.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 transition-all active:scale-95 text-sm font-bold"
+    >
+      <Download size={18} /> Export CSV
+    </button>
+
+    <button onClick={openNewModal} className="bg-slate-900 text-white px-6 py-2.5 rounded-lg hover:bg-slate-800 flex items-center gap-2 shadow-md transition-all active:scale-95 text-sm font-bold">
+      <Plus size={18} /> Log Time
+    </button>
+  </div>
+</div>
 
       {/* TABLE */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden flex flex-col max-h-[600px]">

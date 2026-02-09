@@ -8,10 +8,10 @@ import { useToast } from '../../components/ToastContext';
 import { useSearchParams } from 'react-router-dom'; 
 
 const DEVICES = [
-  { id: 'Mi', name: 'Mimics', color: '#e11d48' },
-  { id: '3DP', name: '3D Printer', color: '#ea580c' },
-  { id: '3DSc', name: '3D Scanner', color: '#4f46e5' },
-  { id: 'KI', name: 'KI PC', color: '#059669' },
+  { id: 'Mi', name: 'Mimics', color: '#97112e' },
+  { id: '3DP', name: '3D Printer', color: '#963d0d' },
+  { id: '3DSc', name: '3D Scanner', color: '#091588' },
+  { id: 'KI', name: 'KI PC', color: '#093f2e' },
 ];
 
 function getCookie(name) {
@@ -61,22 +61,26 @@ export default function DeviceCalendar() {
 
   useEffect(() => { loadEvents(); }, []);
 
-  // FIX: React to searchParams changes properly
-  useEffect(() => {
-  const deviceIdFromUrl = searchParams.get('device');
 
+useEffect(() => {
+  // 1. Grab the raw string from the browser, NOT the React state
+  const params = new URLSearchParams(window.location.search);
+  const deviceIdFromUrl = params.get('device');
+
+  // 2. Only proceed if the ID exists
   if (deviceIdFromUrl) {
     const deviceMatch = DEVICES.find(d => d.id === String(deviceIdFromUrl));
     
     if (deviceMatch) {
+      // Use functional updates or ensure these don't trigger more effects
       setSelectedDevice(deviceMatch.id);
       showToast(`Selected Device: ${deviceMatch.name}`, "info");
     }
 
-    // ONLY clear if the param exists to break the loop
-    setSearchParams({}, { replace: true }); 
+    const newUrl = window.location.pathname;
+    window.history.replaceState({}, '', newUrl);
   }
-}, [searchParams, showToast]);
+}, []);
 
   const handleDateSelect = (selectInfo) => {
     setNewBooking({
@@ -140,9 +144,9 @@ export default function DeviceCalendar() {
 
   return (
     <div className="flex flex-col h-full bg-white">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-3 mt-6">
         <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <CalendarPlus className="text-blue-600" size={64} /> Equipment Schedule
+            <CalendarPlus className="text-blue-600" size={32} /> Booking Page for Devices
         </h2>
         <select 
           value={selectedDevice} 
@@ -153,7 +157,9 @@ export default function DeviceCalendar() {
           {DEVICES.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </div>
-
+        <div className="flex justify-between items-center mb-3" >
+       <h2 className="text-m text-slate-600 flex items-center gap-2 border border-slate-200 rounded-xl"> Drag your mouse along the desired time and select the Device either at the top or in the widget.    </h2>
+</div>
       <div className="flex-grow overflow-hidden relative p-2">
         <FullCalendar
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}

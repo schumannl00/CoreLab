@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Wrench, ChevronRight, LogOut, Clock, FileArchive, Calendar, Home, Images, Box } from 'lucide-react';
+import { Wrench, ChevronRight, LogOut, Clock, FileArchive, Calendar, Home, Images, Box, GraduationCap, GraduationCapIcon } from 'lucide-react';
 
 const NavItem = ({ section, level = 0 }) => {
   const [isOpen, setIsOpen] = React.useState(level < 1);
@@ -69,6 +69,7 @@ export default function Sidebar({ wikiSections, user }) {
           <NavLink to="/dicom2nii" title="DiCOM Converter" className={({isActive}) => isActive ? "text-sky-400" : "hover:text-sky-400"}><Images /></NavLink>
           <NavLink to="/filedrive" title="Documents" className={({isActive}) => isActive ? "text-sky-400" : "hover:text-sky-400"}><FileArchive /></NavLink>
            <NavLink to="/inventory" title="Documents" className={({isActive}) => isActive ? "text-sky-400" : "hover:text-sky-400"}><Box /></NavLink>
+           <NavLink to="/publications" title="Documents" className={({isActive}) => isActive ? "text-sky-400" : "hover:text-sky-400"}><GraduationCap /></NavLink>
         </nav>
       </aside>
 

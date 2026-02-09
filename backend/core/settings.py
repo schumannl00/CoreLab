@@ -40,9 +40,11 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles', 'backend.apps.wiki', 'backend.apps.worktime', 'rest_framework', 'backend.apps.devices', 
     'backend.apps.filedrive', 'django_cotton', 'backend.apps.inventory', 'backend.apps.lab_tools', 
-    'backend.apps.chat', 'backend.core'] 
+    'backend.apps.chat', 'backend.core', 'corsheaders'] 
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',  # Put this at the top
+    'django.middleware.common.CommonMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -90,6 +92,11 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        'OPTIONS': {
+            # This is crucial: if the DB is busy, wait up to 20 seconds 
+            # before throwing an error. Prevents "DB Locked" crashes.
+            'timeout': 20, 
+        },
     }
 }
 
@@ -170,3 +177,16 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 5000
 CSRF_COOKIE_HTTPONLY = False
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
+
+
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+CORS_ALLOW_CREDENTIALS = True

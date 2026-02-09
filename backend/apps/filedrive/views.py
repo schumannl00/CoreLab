@@ -1,7 +1,7 @@
 from rest_framework import viewsets, filters
 from django_filters.rest_framework import DjangoFilterBackend
-from .models import Document
-from .serializers import DocumentListSerializer
+from .models import Document, Publication
+from .serializers import DocumentListSerializer, PublicationSerializer
 from .permissions import IsOwnerOrGroupReadOnly 
 from django.shortcuts import render 
 from django.contrib.auth.decorators import login_required
@@ -25,19 +25,14 @@ class DocumentViewSet(viewsets.ModelViewSet):
         serializer.save(owner=self.request.user)
         
 
-
-
-
 class UserListView(APIView):
     def get(self, request):
-        # Only get users who actually have documents (or all users)
         users = User.objects.all().values('id', 'username')
         return Response(users)
     
     
 @api_view(['GET'])
 def get_filter_options(request):
-    # Get unique owners from documents actually in the system
     uploaders_raw = Document.objects.select_related('owner').values(
         'owner__id', 'owner__first_name', 'owner__last_name', 'owner__username'
     ).distinct()
@@ -49,7 +44,7 @@ def get_filter_options(request):
         display_name = full_name if full_name else u['owner__username']
         uploaders.append({'id': u['owner__id'], 'name': display_name})
 
-    # Get years
+   
     years = Document.objects.dates('uploaded_at', 'year', order='DESC')
     year_list = [d.year for d in years]
 
@@ -57,3 +52,17 @@ def get_filter_options(request):
         'uploaders': uploaders,
         'years': year_list
     })
+    
+
+class PublicationViewSet(DocumentViewSet): # Inherit from your base view
+    queryset = Publication.objects.all().order_by('-pub_date')
+    serializer_class = PublicationSerializer
+    
+    search_fields = DocumentViewSet.search_fields + [
+        'authors', 'journal', 'doi', 'abstract'
+    ]
+    
+    filterset_fields = DocumentViewSet.filterset_fields + ['journal']
+
+    
+    

@@ -1,4 +1,4 @@
-from .models import Document
+from .models import Document, Publication
 from rest_framework import serializers
 
 class DocumentListSerializer(serializers.ModelSerializer):
@@ -19,3 +19,13 @@ class DocumentListSerializer(serializers.ModelSerializer):
     
     def get_is_owner(self, obj):
         return obj.owner == self.context['request'].user
+    
+    
+class PublicationSerializer(DocumentListSerializer):
+    class Meta(DocumentListSerializer.Meta): 
+        model = Publication
+        fields = DocumentListSerializer.Meta.fields + [
+            'journal', 'publisher', 'doi', 'pub_date', 'authors', 'abstract'
+        ]
+        
+        

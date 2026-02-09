@@ -40,6 +40,7 @@ def get_searchable_text(file_field, max_chars=200000):
 
     return " ".join(text_out)[:max_chars]
 
+
 class Document(models.Model):
     title = models.CharField(max_length=255)
     file = models.FileField(upload_to='docs/%Y/%m/')
@@ -55,3 +56,12 @@ class Document(models.Model):
         if not self.pk:
             self.content_index = get_searchable_text(self.file)
         super().save(*args, **kwargs)
+        
+        
+class Publication(Document):
+    journal = models.CharField(max_length=255, blank=True)
+    publisher = models.CharField(max_length=255, blank=True)
+    doi = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    pub_date = models.DateField(null=True,)
+    authors = models.TextField()
+    abstract = models.CharField()
