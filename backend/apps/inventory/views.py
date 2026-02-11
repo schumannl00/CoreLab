@@ -2,29 +2,34 @@ from rest_framework import viewsets
 from .models import InventoryItem
 from .serializers import InventoryItemSerializer
 from rest_framework.response import Response
+from datetime import timedelta
+from django.utils import timezone
+from django.db.models import F
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
-    queryset = InventoryItem.objects.all()
     serializer_class = InventoryItemSerializer
 
-    # This ensures the 'request' is passed to the serializer context
-    # so we can check permissions inside the serializer logic.
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        context.update({"request": self.request})
-        return context
-    
+    def get_queryset(self):
+        return InventoryItem.objects.all()
+
     def list(self, request, *args, **kwargs):
-        # 1. Get the standard queryset
         queryset = self.get_queryset()
         
-        # 2. Sort the data for the LIST view specifically
-        # We sort by the calculated deadline property (earliest first)
+        # Sort in memory since 'deadline' is a property, not a DB field
+        # We use .get() to avoid KeyErrors if the property returns an empty dict
         sorted_data = sorted(
             queryset, 
-            key=lambda x: x.check_status['deadline']
+            key=lambda x: x.check_status.get('deadline', '9999-12-31') 
         )
         
-        # 3. Serialize and return
+        # Check for the widget's filter
+        urgent_days = request.query_params.get('urgent_days')
+        if urgent_days:
+            # Filter the already sorted list
+            sorted_data = [
+                item for item in sorted_data 
+                if item.check_status.get('days_left', 99) <= int(urgent_days)
+            ]
+
         serializer = self.get_serializer(sorted_data, many=True)
         return Response(serializer.data)

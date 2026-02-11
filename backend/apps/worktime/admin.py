@@ -1,6 +1,6 @@
 
 from django.contrib import admin
-from .models import WorkEntry, CalendarEvent, UserProfile
+from .models import WorkEntry, CalendarEvent, UserProfile, UnlockRequest
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 
@@ -29,3 +29,24 @@ class UserAdmin(BaseUserAdmin):
 # Re-register UserAdmin
 admin.site.unregister(User)
 admin.site.register(User, UserAdmin)
+
+@admin.register(UnlockRequest)
+class UnlockRequestAdmin(admin.ModelAdmin):
+    # What you see in the list view
+    list_display = ('user', 'month', 'year', 'status', 'created_at')
+    list_filter = ('status', 'year', 'month')
+    search_fields = ('user__username', 'reason')
+    readonly_fields = ('created_at',)
+    
+    # The modern way to add bulk actions
+    actions = ['approve_requests', 'deny_requests']
+
+    @admin.display(description="Mark selected requests as Approved")
+    def approve_requests(self, request, queryset):
+        updated = queryset.update(status='APPROVED')
+        self.message_user(request, f"{updated} requests were successfully approved.")
+
+    @admin.display(description="Mark selected requests as Denied")
+    def deny_requests(self, request, queryset):
+        updated = queryset.update(status='DENIED')
+        self.message_user(request, f"{updated} requests were denied.")

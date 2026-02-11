@@ -1,68 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useParams } from 'react-router-dom';
-import { ChevronRight, Printer } from 'lucide-react';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import axios from 'axios';
+import { ChevronRight, Printer, Clock, Hash, BookOpen } from 'lucide-react';
+
+// --- API FETCHING ---
+const fetchWikiPage = async (slug) => {
+  const { data } = await axios.get(`/wiki/api/pages/${slug}/`);
+  return data;
+};
 
 export default function WikiDetail() {
   const { slug } = useParams();
-  const [page, setPage] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    
-    // Fixed: Correct API endpoint matching your router
-    fetch(`/wiki/api/pages/${slug}/`, {
-      headers: {
-        'X-CSRFToken': window.LAB_CONFIG.csrfToken,
-      },
-      credentials: 'same-origin', // Important for authenticated requests
-    })
-      .then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(data => {
-        setPage(data);
-        setLoading(false);
-      })
-      .catch(err => {
-        setError(err.message);
-        setLoading(false);
-      });
-  }, [slug]);
-
-  if (loading) return <div className="p-10 animate-pulse bg-slate-100 rounded-3xl h-96" />;
-  if (error) return <div className="p-10 text-red-600">Error loading page: {error}</div>;
-  if (!page) return <div className="p-10 text-slate-600">Page not found</div>;
+  // 1. DATA QUERY
+  const { data: page } = useSuspenseQuery({
+    queryKey: ['wikiPage', slug],
+    queryFn: () => fetchWikiPage(slug),
+    staleTime: 1000 * 60 * 5, // Cache stays "fresh" for 5 minutes
+  });
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4">
-      <nav className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 mb-6">
-        <span>Wiki</span>
-        <ChevronRight size={12} />
-        <span>{page.section_name}</span>
+    <div className="max-w-5xl mx-auto py-12 px-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      
+      {/* BREADCRUMBS */}
+      <nav className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-8">
+        <BookOpen size={14} className="text-blue-500" />
+        <span>Library</span>
+        <ChevronRight size={12} className="opacity-30" />
+        <span className="text-slate-900">{page.section_name || 'General'}</span>
       </nav>
 
-      <h1 className="text-4xl font-black text-slate-900 tracking-tight mb-2">{page.title}</h1>
-      <p className="text-sm text-slate-400 mb-8">Last updated: {new Date(page.updated_at).toLocaleDateString()}</p>
-      
-      <hr className="border-slate-200 mb-10" />
+      {/* HEADER SECTION */}
+      <header className="mb-12">
+        <h1 className="text-5xl font-black text-slate-900 tracking-tighter mb-4 leading-none">
+          {page.title}
+        </h1>
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold">
+            <Clock size={14} />
+            Updated {new Date(page.updated_at).toLocaleDateString('de-DE')}
+          </div>
+          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold">
+            <Hash size={14} />
+            REF: {page.id.toString().padStart(4, '0')}
+          </div>
+        </div>
+      </header>
 
-      <div className="bg-white border border-slate-200 rounded-[2.5rem] p-10 md:p-16 shadow-sm min-h-[60vh]">
-        <article 
-          className="prose prose-slate prose-blue max-w-none"
-          dangerouslySetInnerHTML={{ __html: page.content }} 
-        />
+      {/* CONTENT BENTO CARD */}
+      <div className="bg-white border border-slate-100 rounded-[3rem] shadow-2xl shadow-slate-200/50 overflow-hidden">
+        {/* Subtle decorative top bar */}
+        <div className="h-2 w-full bg-gradient-to-r from-blue-500 to-indigo-600" />
+        
+        <div className="p-10 md:p-20">
+          <article 
+            className="
+              prose prose-slate prose-lg max-w-none
+              prose-headings:font-black prose-headings:tracking-tighter prose-headings:text-slate-900
+              prose-p:text-slate-600 prose-p:leading-relaxed
+              prose-strong:text-slate-900 prose-strong:font-black
+              prose-code:text-blue-600 prose-code:bg-blue-50 prose-code:px-1 prose-code:rounded
+              prose-img:rounded-[2rem] prose-img:shadow-xl
+              prose-table:border prose-table:rounded-xl
+            "
+            dangerouslySetInnerHTML={{ __html: page.content }} 
+          />
+        </div>
       </div>
 
-      <div className="mt-12 flex justify-between items-center text-slate-400">
-        <button onClick={() => window.print()} className="flex items-center gap-2 text-sm font-bold hover:text-blue-600">
-          <Printer size={16} /> Print Protocol
+      {/* PRINT ACTIONS */}
+      <footer className="mt-12 flex justify-between items-center border-t border-slate-100 pt-8 px-4">
+        <button 
+          onClick={() => window.print()} 
+          className="group flex items-center gap-3 text-xs font-black uppercase tracking-widest text-slate-400 hover:text-blue-600 transition-all"
+        >
+          <div className="p-3 bg-slate-50 group-hover:bg-blue-50 rounded-2xl transition-colors">
+            <Printer size={18} />
+          </div>
+          Print Laboratory Protocol
         </button>
-        <span className="text-xs font-mono">REF: WIKI-{page.id.toString().padStart(4, '0')}</span>
-      </div>
+        
+        <div className="hidden md:block">
+           <p className="text-[10px] font-bold text-slate-300 uppercase tracking-tighter italic">
+             Internal Wiki System • Confidential Lab Data
+           </p>
+        </div>
+      </footer>
     </div>
   );
 }

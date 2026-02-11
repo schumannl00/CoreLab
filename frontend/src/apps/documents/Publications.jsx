@@ -1,146 +1,185 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState , useEffect} from 'react';
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { BookOpen, FileText, Download, ExternalLink, Calendar, Plus, Quote, Edit2 } from 'lucide-react';
-import PublicationModal from './PubliationModal.jsx'
+import { BookOpen, FileText, Download, ExternalLink, Calendar, Plus, Quote, Edit2, Search } from 'lucide-react';
+import PublicationModal from './PublicationModal.jsx';
 
+// --- API FETCHERS ---
+const fetchPubs = async ({ queryKey }) => {
+  const [_, { search }] = queryKey;
+  const { data } = await axios.get('/filedrive/api/publications/', { params: { search } });
+  return data;
+};
 
-const PublicationLibrary = () => {
-  const [pubs, setPubs] = useState([]);
-  const [search, setSearch] = useState('');
+export default function PublicationLibrary() {
+  const queryClient = useQueryClient();
+  
+  // 1. UI & FILTER STATE
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPub, setSelectedPub] = useState(null);
 
-  const fetchPubs = useCallback(async () => {
-    const res = await axios.get('/filedrive/api/publications/', { params: { search } });
-    setPubs(res.data);
-  }, [search]);
-
   useEffect(() => {
-    const delay = setTimeout(fetchPubs, 300);
-    return () => clearTimeout(delay);
-  }, [fetchPubs]);
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, 1000); // Wait 300ms after user stops typing
 
+    return () => clearTimeout(handler);
+  }, [searchInput]);
+
+  // 2. DATA QUERY
+  const { data: pubs } = useSuspenseQuery({
+    queryKey: ['publications', { debouncedSearch }],
+    queryFn: fetchPubs,
+    // Since papers don't change often, we can set a longer staleTime
+    staleTime: 60000, 
+  });
+
+  // 3. HANDLERS
+  const handleOpenModal = (pub = null) => {
+    setSelectedPub(pub);
+    setIsModalOpen(true);
+  };
 
   const handleCloseModal = () => {
-          setIsModalOpen(false);
-          setSelectedPub(null); 
-        };
+    setIsModalOpen(false);
+    setSelectedPub(null);
+    // Refresh the list if a change was made
+    queryClient.invalidateQueries({ queryKey: ['publications'] });
+  };
 
   return (
-    <div className="max-w-5xl mx-auto p-8">
-      {/* Header Area */}
-      <div className="flex justify-between items-end mb-8">
+    <div className="max-w-7xl mx-auto p-8 animate-in fade-in duration-500">
+      
+      {/* HEADER AREA */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-10 gap-6">
         <div>
-          <h1 className="text-3xl font-black text-slate-800 tracking-tight flex items-center gap-3">
-            <BookOpen className="text-blue-600" size={32} />
+          <h1 className="text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-4">
+            <div className="p-3 bg-blue-600 rounded-2xl shadow-lg shadow-blue-200">
+              <BookOpen className="text-white" size={32} />
+            </div>
             RESEARCH LIBRARY
           </h1>
-          <p className="text-slate-500 font-medium">Scientific publications and internal reports</p>
+          <p className="text-slate-500 font-bold uppercase text-[10px] tracking-[0.2em] mt-2 ml-1">
+            Scientific Publications & Lab Reports
+          </p>
         </div>
-        <PublicationModal 
-        isOpen={isModalOpen} 
-        onClose={handleCloseModal} 
-        onRefresh={fetchPubs} 
-        initialData={selectedPub}
-      />
 
-      <button 
-        onClick={() => setIsModalOpen(true)}
-        className="bg-slate-900 text-white px-6 py-3 rounded-2xl font-bold flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg"
+        <button 
+          onClick={() => handleOpenModal()}
+          className="bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:bg-blue-600 hover:-translate-y-1 transition-all shadow-xl active:scale-95"
         > 
-        <Plus size={20} /> Add Publication
-      </button>
-       
+          <Plus size={20} /> Add Publication
+        </button>
       </div>
 
-      {/* Search Bar */}
-      <div className="mb-8">
+      {/* SEARCH BAR (BENTO STYLE) */}
+            <div className="relative mb-12 group">
         <input
           type="text"
           placeholder="Search by title, author, or content..."
-          className="w-full bg-white border-2 border-slate-100 rounded-2xl px-6 py-4 text-lg outline-none focus:border-blue-500 transition-all shadow-sm"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          className="w-full bg-white border-none rounded-[2.5rem] pl-8 pr-16 py-6 text-xl font-bold outline-none shadow-2xl shadow-slate-200/50 ring-2 ring-slate-50 focus:ring-blue-500/20 transition-all placeholder:text-slate-300"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          
         />
+        {/* ICON MOVED TO RIGHT */}
+        <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors pointer-events-none">
+          <Search size={24} />
+        </div>
       </div>
 
-      {/* Publication List */}
-      <div className="space-y-6">
+      {/* PUBLICATION LIST */}
+      <div className="grid grid-cols-1 gap-8">
         {pubs.map((pub) => (
-  /* ADDED: relative (for the icon) and group (for the hover effect) */
-  <div key={pub.id} className="relative group bg-white border border-slate-200 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow">
-    <div className="flex justify-between items-start gap-6">
-      <div className="flex-1">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="bg-slate-100 text-slate-600 text-[10px] font-black px-2 py-1 rounded uppercase tracking-wider">
-            {pub.journal || 'Technical Report'}
-          </span>
-          <span className="text-slate-400 text-xs font-bold flex items-center gap-1">
-            <Calendar size={12} /> {new Date(pub.pub_date).toLocaleDateString("de-DE")}
-          </span>
-        </div>
-        
-        <h2 className="text-xl font-bold text-slate-900 mb-2">{pub.title}</h2>
-        <p className="text-sm text-slate-500 italic mb-4 font-medium flex items-center gap-2">
-          <Quote size={14} className="text-blue-400" /> {pub.authors}
-        </p>
+          <div key={pub.id} className="relative group bg-white border border-slate-100 rounded-[3rem] p-10 shadow-sm hover:shadow-2xl transition-all duration-500">
+            <div className="flex flex-col lg:flex-row justify-between items-start gap-10">
+              
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-3 mb-4">
+                  <span className="bg-blue-50 text-blue-600 text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest border border-blue-100">
+                    {pub.journal || 'Internal Report'}
+                  </span>
+                  <div className="flex items-center gap-1.5 text-slate-400 text-xs font-black uppercase tracking-tighter">
+                    <Calendar size={14} className="text-slate-300" /> 
+                    {new Date(pub.pub_date).toLocaleDateString("de-DE")}
+                  </div>
+                </div>
+                
+                <h2 className="text-3xl font-black text-slate-900 mb-3 leading-tight tracking-tight hover:text-blue-600 transition-colors cursor-pointer">
+                  {pub.title}
+                </h2>
+                
+                <div className="inline-flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-xl mb-6">
+                  <Quote size={14} className="text-blue-500 fill-current opacity-20" /> 
+                  <p className="text-sm text-slate-600 font-bold italic tracking-tight">{pub.authors}</p>
+                </div>
 
-        {pub.abstract && (
-          <div className="mt-4 flex flex-col w-full border-t border-slate-50 pt-4">
-            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
-              Abstract
-            </h4>
-            <div className="relative w-full bg-slate-50 rounded-xl p-4 text-sm text-slate-600 leading-relaxed max-h-48 overflow-y-auto custom-scrollbar">
-              {pub.abstract}
+                {pub.abstract && (
+                  <div className="mt-2">
+                    <h4 className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3">Abstract</h4>
+                    <p className="text-sm text-slate-500 leading-relaxed font-medium line-clamp-4 group-hover:line-clamp-none transition-all duration-700 bg-slate-50/50 p-6 rounded-3xl border border-slate-50">
+                      {pub.abstract}
+                    </p>
+                  </div>
+                )}
+
+                {/* FOOTER ROW */}
+                <div className="flex flex-wrap items-center gap-6 mt-8 pt-6 border-t border-slate-50">
+                  {pub.doi && (
+                    <a 
+                      href={`https://doi.org/${pub.doi}`} 
+                      target="_blank" 
+                      rel="noreferrer"
+                      className="text-[10px] font-black text-blue-600 flex items-center gap-2 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-blue-100"
+                    >
+                      <ExternalLink size={14} /> DOI: {pub.doi}
+                    </a>
+                  )}
+                  <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Uploaded by {pub.owner_display_name}
+                  </span>
+                </div>
+              </div>
+
+              {/* ACTION COLUMN */}
+              {pub.file && (
+                <div className="flex flex-col gap-3 w-full lg:w-auto">
+                  <a 
+                    href={pub.file} 
+                    target="_blank" 
+                    rel="noreferrer" 
+                    className="p-8 bg-slate-100 text-slate-400 rounded-[2.5rem] hover:bg-blue-600 hover:text-white transition-all flex flex-col items-center gap-3 shadow-inner group/btn"
+                  >
+                    <FileText size={40} />
+                    <span className="text-[10px] font-black uppercase tracking-widest opacity-0 group-hover/btn:opacity-100 transition-opacity">Preview</span>
+                  </a>
+                  <a href={pub.file} download className="text-[11px] font-black text-center text-slate-300 hover:text-blue-600 transition-colors tracking-widest flex items-center justify-center gap-2">
+                    <Download size={14} /> SAVE PDF
+                  </a>
+                </div>
+              )}
             </div>
+
+            {/* FLOATING EDIT BUTTON */}
+            <button 
+              onClick={() => handleOpenModal(pub)}
+              className="absolute top-8 right-8 p-3 bg-white text-slate-300 hover:text-blue-600 rounded-full transition-all opacity-0 group-hover:opacity-100 shadow-xl border border-slate-50 hover:scale-110 active:scale-90"
+              title="Edit Publication"
+            >
+              <Edit2 size={20} />
+            </button>
           </div>
-        )}
-
-        {/* FOOTER ROW */}
-        <div className="flex items-center gap-6 mt-6 pt-4 border-t border-slate-50">
-          {pub.doi && (
-            <a href={`https://arxiv.org/abs/${pub.doi}`} target="_blank" className="text-xs font-bold text-blue-600 flex items-center gap-1 hover:underline">
-              <ExternalLink size={14} /> DOI: {pub.doi}
-            </a>
-          )}
-          <span className="text-xs text-slate-400 font-bold uppercase tracking-widest">
-            Uploaded by {pub.owner_display_name}
-          </span>
-        </div>
+        ))}
       </div>
 
-      {/* RIGHT SIDE ACTIONS */}
-      {pub.file && (
-        <div className="flex flex-col gap-2">
-          <a href={pub.file} target="_blank" rel="noreferrer" className="p-4 bg-slate-400 text-white rounded-2xl hover:bg-blue-400 transition-all flex items-center justify-center">
-            <FileText size={24} />
-          </a>
-          <a href={pub.file} download className="text-[10px] font-black text-center text-slate-400 hover:text-slate-900">
-            DOWNLOAD
-          </a>
-        </div>
-      )}
-    </div>
-
-    {/* EDIT BUTTON: Now correctly positioned relative to the card container */}
-    <div className="absolute bottom-4 right-4 flex gap-2">
-      <button 
-        onClick={(e) => {
-          e.stopPropagation();
-          setSelectedPub(pub);
-          setIsModalOpen(true);
-        }}
-        className="p-2 bg-slate-100 text-slate-400 hover:bg-blue-200 hover:text-white rounded-full transition-all opacity-0 group-hover:opacity-100 shadow-sm border border-white"
-        title="Edit Publication"
-      >
-        <Edit2 size={16} />
-      </button>
-    </div>
-  </div>
-))}
-      </div>
+      <PublicationModal 
+        isOpen={isModalOpen} 
+        onClose={handleCloseModal} 
+        initialData={selectedPub}
+      />
     </div>
   );
-};
-
-export default PublicationLibrary
+}

@@ -1,29 +1,38 @@
-import React, { useState, useEffect } from 'react';
+import React, { use, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar as CalendarIcon, Clock, Inbox, Hash } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, Inbox } from 'lucide-react';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import axios from 'axios';
+
+// 1. Extract fetching logic. This can stay outside or be imported.
+// In 2026, we fetch data as a Promise that we pass to 'use()'
+const fetchTodayEvents = async () => {
+  // Get today's date in local time (ISO can sometimes be a day off depending on timezone)
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  const todayStr = `${year}-${month}-${day}`;
+
+  // Request ONLY today's data from Django
+  const { data } = await axios.get(`/worktime/api/events/?date=${todayStr}`);
+  
+  // Now we only need to sort, no filtering required!
+  return data.sort((a, b) => 
+    (a.start_time || '00:00').localeCompare(b.start_time || '00:00')
+  );
+};
 
 const DayViewWidget = () => {
-  const [todayEvents, setTodayEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch('/worktime/api/events/')
-      .then(res => res.json())
-      .then(data => {
-        const todayStr = new Date().toISOString().split('T')[0];
-        
-        // Filter for events starting today
-        const filtered = data
-          .filter(evt => evt.start_date === todayStr)
-          .sort((a, b) => (a.start_time || '00:00').localeCompare(b.start_time || '00:00'));
-
-        setTodayEvents(filtered);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
-
-  if (loading) return <div className="h-full bg-white rounded-3xl animate-pulse border border-slate-200" />;
+  // TanStack Query handles caching, refetching, and background updates.
+  // Because it's 'useSuspenseQuery', React will automatically show 
+  // the fallback in the parent until the data is ready.
+  const { data: todayEvents } = useSuspenseQuery({
+    queryKey: ['events', 'today'],
+    queryFn: fetchTodayEvents,
+    staleTime: 1000 * 60 * 5, // Data is "fresh" for 5 minutes
+    refetchInterval: 1000 * 60 * 15,
+  });
 
   return (
     <div className="h-full bg-white rounded-3xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
@@ -44,7 +53,6 @@ const DayViewWidget = () => {
           <div className="space-y-4">
             {todayEvents.map((evt) => (
               <div key={evt.id} className="flex gap-4 group">
-                {/* Timeline visual */}
                 <div className="flex flex-col items-center min-w-[50px]">
                   <div className="text-[11px] font-bold text-blue-600 tabular-nums">
                     {evt.start_time || 'all day'}
@@ -52,7 +60,6 @@ const DayViewWidget = () => {
                   <div className="w-px h-full bg-slate-100 mt-2 group-last:hidden" />
                 </div>
 
-                {/* Event Card */}
                 <div className="flex-1 pb-2">
                   <div className="p-3 rounded-2xl border border-slate-100 transition-all hover:border-blue-200 hover:bg-blue-50/30">
                     <h4 className="text-sm font-bold text-slate-800 leading-tight">{evt.title}</h4>
@@ -79,7 +86,6 @@ const DayViewWidget = () => {
         )}
       </div>
 
-      {/* Footer */}
       <Link to="/calendar" className="p-3 text-center text-[11px] font-bold text-blue-600 hover:bg-blue-50 border-t border-slate-50 transition-colors mt-auto">
         Open Calendar
       </Link>
@@ -87,4 +93,4 @@ const DayViewWidget = () => {
   );
 };
 
-export default DayViewWidget
+export default DayViewWidget;

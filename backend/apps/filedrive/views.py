@@ -2,7 +2,7 @@ from rest_framework import viewsets, filters
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Document, Publication
 from .serializers import DocumentListSerializer, PublicationSerializer
-from .permissions import IsOwnerOrGroupReadOnly 
+from backend.core.permissions import IsOwnerOrGroupReadOnly
 from django.shortcuts import render 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User

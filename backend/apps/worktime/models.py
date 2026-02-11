@@ -33,7 +33,7 @@ class CalendarEvent(models.Model):
     
 class WorkEntry(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="work_entries")
-    date = models.DateField()
+    date = models.DateField(db_index=True)
     hours = models.DecimalField(
         max_digits=4,
         decimal_places=2,
@@ -103,3 +103,19 @@ def handle_user_profile(sender, instance, created, **kwargs):
         # This ensures the profile is saved if the user is updated
         if hasattr(instance, 'profile'):
             instance.profile.save()
+            
+            
+class UnlockRequest(models.Model):
+    STATUS_CHOICES = [('PENDING', 'Pending'), ('APPROVED', 'Approved'), ('DENIED', 'Denied')]
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    month = models.IntegerField()
+    year = models.IntegerField()
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PENDING')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'month', 'year')
+        
+    def __str__(self):
+        return f"Unlock {self.month}/{self.year} for {self.user.username}"

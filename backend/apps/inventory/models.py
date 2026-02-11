@@ -11,6 +11,7 @@ class InventoryItem(models.Model):
     threshold = models.IntegerField(default=5)
     last_updated = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    next_check_date = models.DateField(blank=True, db_index=True)
 
     def __str__(self):
         return self.name
@@ -23,19 +24,15 @@ class InventoryItem(models.Model):
         
     @property
     def check_status(self):
-        now = timezone.now()
-        # Ensure we calculate the deadline exactly
-        deadline = self.last_updated + timedelta(days=self.check_cycle)
-        
-        
-        diff_seconds = (deadline - now).total_seconds()
-        is_overdue = diff_seconds < 0
-
-        
-        #print(f"DEBUG: Item={self.name} | Now={now} | Deadline={deadline} | Diff={diff_seconds} | Overdue={is_overdue}")
-
+        # Keep this for your React Serializer, but it now uses the DB field
+        today = timezone.now().date()
+        days_left = (self.next_check_date - today).days
         return {
-            "is_overdue": is_overdue,
-            "days_left": int(diff_seconds // 86400), # 86400 seconds in a day
-            "deadline": deadline,
+            "is_overdue": days_left < 0,
+            "days_left": days_left,
+            "deadline": self.next_check_date
         }
+    def save(self, *args, **kwargs):
+        # Automatically calculate the deadline so the DB can sort it
+        self.next_check_date = timezone.now().date() + timedelta(days=self.check_cycle)
+        super().save(*args, **kwargs)

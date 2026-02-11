@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'; 
 import { FileText, Download, Loader2, X, RefreshCw } from 'lucide-react'; 
-
+import { useToast } from '../../components/ToastContext';
 // --- CSRF HELPER (Required for POST in WSL/Django) ---
 function getCookie(name) {
     let cookieValue = null;
@@ -17,37 +17,46 @@ function getCookie(name) {
     return cookieValue;
 }
 
-const Toast = ({ message, type, onClose }) => {
-    useEffect(() => {
-        const timer = setTimeout(onClose, 5000);
-        return () => clearTimeout(timer);
-    }, [onClose]);
 
-    return (
-        <div className={`fixed bottom-5 right-5 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border animate-in fade-in slide-in-from-bottom-4 duration-300 z-[9999] ${
-            type === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800'
-        }`}>
-            <div className={`p-1 rounded-full ${type === 'error' ? 'bg-red-200' : 'bg-green-200'}`}>
-                <X size={14} className="cursor-pointer" onClick={onClose} />
-            </div>
-            <span className="text-sm font-medium">{message}</span>
-        </div>
-    );
-};
 
 export default function DICOMConverter() {
     const [loading, setLoading] = useState(false);
-    const [results, setResults] = useState({ id: null, files: [] });
-    const [toast, setToast] = useState(null); // Fixed: Added local state
+    const showToast = useToast();
 
-    const onUpload = async (e) => {
+    const [results, setResults] = useState(() => {
+        try {
+            const saved = localStorage.getItem('dicom_history');
+            if (!saved) return [];
+
+            const parsed = JSON.parse(saved);
+            
+            if (!Array.isArray(parsed)) {
+                localStorage.removeItem('dicom_history');
+                return [];
+            }
+
+            const TEN_MINUTES = 10 * 60 * 1000;
+            const now = Date.now();
+            
+            return parsed.filter(item => {
+                return item && item.timestamp && (now - item.timestamp < TEN_MINUTES);
+            });
+            } 
+        catch (e) {
+                console.error("Local storage corruption:", e);
+                return [];
+                    }
+                });
+                
+    useEffect(() => {
+        localStorage.setItem('dicom_history', JSON.stringify(results));
+                }, [results]);
+        const onUpload = async (e) => {
         const fd = new FormData();
         if (e.target.files.length === 0) return;
         for (let f of e.target.files) fd.append('files', f);
-
         setLoading(true);
-        setToast({ message: "Uploading & Processing DICOMs...", type: "info" });
-
+        showToast("Uploading & Processing DICOMs...",  "info" );
         try {
             const res = await fetch('/lab-tools/api/convert/', {
                 method: 'POST',
@@ -55,15 +64,20 @@ export default function DICOMConverter() {
                 headers: { 'X-CSRFToken': getCookie('csrftoken') }
             });
             const data = await res.json();
-
             if (res.ok) {
-                setResults({ id: data.session_id, files: data.files });
-                setToast({ message: `Success! Found ${data.files.length} files.`, type: "success" });
-            } else {
-                setToast({ message: data.error || "Conversion failed", type: "error" });
+                const newEntry = {
+                    id: data.session_id,
+                    files: data.files,
+                    timestamp: Date.now()
+                    };
+                        
+                    setResults(prev => [newEntry, ...prev]);
+                    showToast( `Success! Added ${data.files.length} files.`, "success" );
+                    } else {
+                showToast( data.error || "Conversion failed",  "error" );
             }
         } catch (err) {
-            setToast({ message: "Server connection error", type: "error" });
+            showToast( "Server connection error",  "error" );
         } finally {
             setLoading(false);
             e.target.value = null; // Clear input field
@@ -72,8 +86,35 @@ export default function DICOMConverter() {
 
     const clearResults = () => {
         setResults({ id: null, files: [] });
-        setToast({ message: "View cleared.", type: "info" });
+        localStorage.removeItem('dicom_results');
+        showToast( "View cleared.",  "info" );
     };
+    const downloadEverything = () => {
+    // 1. Flatten the structure: results[session] -> session.files[filename]
+    const queue = results.flatMap(session => 
+        session.files.map(filename => ({
+            id: session.id,
+            name: filename
+        }))
+    );
+
+    if (queue.length === 0) return;
+
+    showToast( `Starting download of ${queue.length} files...`,  "info" );
+
+    // 2. Trigger the waterfall
+    queue.forEach((file, index) => {
+        setTimeout(() => {
+            const link = document.createElement('a');
+            // Crucial: Use the specific session ID for each file
+            link.href = `/lab-tools/api/download/${file.id}/${file.name}/`;
+            link.setAttribute('download', file.name);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }, index * 200); // 200ms stagger to prevent browser lock-up
+    });
+};
 
     return (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative max-w-2xl mx-auto mt-10">
@@ -113,43 +154,71 @@ export default function DICOMConverter() {
                 </div>
             )}
 
-            {results.files.length > 0 && (
-                <div className="mt-8 space-y-3">
-                    <div className="flex items-center justify-between border-b pb-2">
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Available Outputs</p>
-                        <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded">10m Session (will delete after that time)</span>
-                    </div>
-                    
-                    <div className="max-h-64 overflow-y-auto pr-2 space-y-2">
-                        {results.files.map(filename => (
-                            <div key={filename} className="flex items-center justify-between p-3 bg-slate-50 border rounded-lg hover:border-blue-300 group transition">
-                                <div className="flex items-center gap-3 overflow-hidden">
-                                    <FileText size={18} className="text-slate-400 flex-shrink-0" />
-                                    <span className="text-sm font-mono text-slate-700 truncate" title={filename}>
-                                        {filename}
-                                    </span>
-                                </div>
-                                <a 
-                                    href={`/lab-tools/api/download/${results.id}/${filename}/`}
-                                    className="p-2 bg-white border rounded-md text-blue-600 hover:bg-blue-600 hover:text-white transition shadow-sm flex-shrink-0"
-                                    title="Download"
-                                >
-                                    <Download size={16} />
-                                </a>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* Toast rendering inside the component */}
-            {toast && (
-                <Toast 
-                    message={toast.message} 
-                    type={toast.type} 
-                    onClose={() => setToast(null)} 
-                />
-            )}
+    {results.length > 0 && (
+    <div className="mt-8 space-y-4">
+        {/* --- GLOBAL CONTROL BAR --- */}
+        <div className="flex items-center justify-between bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700">
+            <div className="flex flex-col">
+                <span className="text-white font-bold text-sm">Global Actions</span>
+                <span className="text-slate-400 text-[10px]">
+                    {results.reduce((acc, s) => acc + s.files.length, 0)} total NIfTI files available
+                </span>
+            </div>
+            
+            <div className="flex gap-2">
+                <button 
+                    onClick={clearResults}
+                    className="px-3 py-2 text-[10px] font-bold text-slate-400 hover:text-red-400 transition"
+                >
+                    Clear History
+                </button>
+                
+                <button 
+                    onClick={downloadEverything}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg text-xs font-bold hover:bg-blue-400 transition shadow-md"
+                >
+                    <Download size={14} />
+                    Download Everything
+                </button>
+            </div>
         </div>
-    );
-}
+
+        {/* Map through each session run */}
+        {results.map((session) => (
+            <div key={session.id} className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-mono text-slate-400 bg-white px-2 py-0.5 rounded border">
+                        ID: {session.id.slice(0, 8)}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                        {new Date(session.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                </div>
+
+                <div className="max-h-64 overflow-y-auto pr-2 space-y-2">
+                    {session.files.map((filename) => (
+                        <div 
+                            key={`${session.id}-${filename}`} 
+                            className="flex items-center justify-between p-3 bg-white border rounded-lg hover:border-blue-300 group transition shadow-sm"
+                        >
+                            <div className="flex items-center gap-3 overflow-hidden">
+                                <FileText size={18} className="text-slate-400 flex-shrink-0" />
+                                <span className="text-sm font-mono text-slate-700 truncate" title={filename}>
+                                    {filename}
+                                </span>
+                            </div>
+                            <a 
+                                href={`/lab-tools/api/download/${session.id}/${filename}/`}
+                                className="p-2 bg-slate-50 border rounded-md text-blue-600 hover:bg-blue-600 hover:text-white transition flex-shrink-0"
+                                title="Download"
+                            >
+                                <Download size={16} />
+                            </a>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        ))}
+    </div>
+    )}
+</div>);}

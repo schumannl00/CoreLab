@@ -40,3 +40,17 @@
 .read-the-docs {
   color: #888;
 }
+
+@media print {
+  nav, footer, .sidebar, button {
+    display: none !important;
+  }
+  .bg-white {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  body {
+    background-color: white !important;
+  }
+}

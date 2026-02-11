@@ -8,7 +8,7 @@ VOLATILE_ROOT = os.path.join(Path.home(), 'lab_volatile')
 def cleanup_session(session_path):
     """Wait 10 minutes then wipe the folder for compliance."""
     # Using 600s (10m) to ensure 1000+ slice CT scans finish processing/downloading
-    time.sleep(60) 
+    time.sleep(600) 
     if os.path.exists(session_path):
         shutil.rmtree(session_path)
         print(f"Compliance Clean: {session_path} removed.")

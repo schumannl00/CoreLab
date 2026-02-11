@@ -1,94 +1,68 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Pencil, Trash2, X, Check } from 'lucide-react';
+import { Pencil, Trash2, X, Check, Send, MessageSquare, Loader2} from 'lucide-react';
+import { useSuspenseQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 
-// CSRF Utility
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
+const fetchLabNotes = async () => {
+    const { data } = await axios.get('/chat/api/lab-notes/');
+    return data; 
+};
 
 export default function LabChat() {
-    const [notes, setNotes] = useState([]);
+    const queryClient = useQueryClient();
+    const scrollContainerRef = useRef(null);
+    const inputRef = useRef(null);
+    const messagesEndRef = useRef(null);
+
+    // 1. STATE
     const [editingId, setEditingId] = useState(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-    const [text, setText] = useState(() => {
-       const savedDraft = localStorage.getItem('labChatDraft');
-       return savedDraft || '';
-   });
-    const inputRef = useRef(null);
-    const messagesEndRef = useRef(null); // Added this for auto-scroll
-    const scrollContainerRef = useRef(null);
-    
-    const scrollToBottom = () => {
-        if (scrollContainerRef.current) {
-            // Manually set the scroll position to the very bottom
-            scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-        }
-    };
+    const [text, setText] = useState(() => localStorage.getItem('labChatDraft') || '');
 
-    const fetchNotes = async () => {
-        try {
-            const res = await fetch('/chat/api/lab-notes/');
-            const data = await res.json();
-            setNotes(data);
-        } catch (err) { console.error("Failed to load notes", err); }
-    };
+    // 2. DATA FETCHING (Auto-refetches every 30s)
+    const { data: notes } = useSuspenseQuery({
+        queryKey: ['labNotes'],
+        queryFn: fetchLabNotes,
+        refetchInterval: 30000,
+    });
 
-    useEffect(() => {
-        fetchNotes();
-        const interval = setInterval(fetchNotes, 30000);
-        return () => clearInterval(interval);
-    }, []);
-
-    useEffect(() => {
-       localStorage.setItem('labChatDraft', text);
-   }, [text]);
-   
-    useEffect(() => {
-        scrollToBottom();
-    }, [notes]);
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!text.trim()) return;
-
-        const isEditing = editingId !== null;
-        const url = isEditing ? `/chat/api/lab-notes/${editingId}/` : '/chat/api/lab-notes/';
-        const method = isEditing ? 'PUT' : 'POST';
-
-        const res = await fetch(url, {
-            method: method,
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken'),
-            },
-            body: JSON.stringify({ content: text }),
-        });
-
-        if (res.ok) {
+    // 3. MUTATIONS (Post/Update/Delete)
+    const noteMutation = useMutation({
+        mutationFn: async ({ id, content }) => {
+            const url = id ? `/chat/api/lab-notes/${id}/` : '/chat/api/lab-notes/';
+            const method = id ? 'put' : 'post';
+            return axios[method](url, { content });
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['labNotes'] });
             setText('');
             setEditingId(null);
-            fetchNotes();
+            localStorage.removeItem('labChatDraft');
         }
-    };
+    });
 
-    const deleteNote = async (id) => {
-        await fetch(`/chat/api/lab-notes/${id}/`, {
-            method: 'DELETE',
-            headers: { 'X-CSRFToken': getCookie('csrftoken') },
-        });
-        setConfirmDeleteId(null);
-        fetchNotes();
+    const deleteMutation = useMutation({
+        mutationFn: (id) => axios.delete(`/chat/api/lab-notes/${id}/`),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['labNotes'] });
+            setConfirmDeleteId(null);
+        }
+    });
+
+    // 4. EFFECTS & HELPERS
+    useEffect(() => {
+        localStorage.setItem('labChatDraft', text);
+    }, [text]);
+
+    useEffect(() => {
+    
+            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, [notes])
+
+    const handleEdit = (note) => {
+        setEditingId(note.id);
+        setText(note.content);
+        inputRef.current?.focus();
     };
 
     const formatTimeAgo = (dateString) => {
@@ -98,130 +72,96 @@ export default function LabChat() {
         if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
         return new Date(dateString).toLocaleDateString("de-DE");
     };
-    
 
     return (
-        <div className="flex flex-col h-full bg-slate-200/30" >
+        <div className="flex flex-col h-full bg-slate-50 rounded-3xl border border-slate-200 shadow-inner overflow-hidden">
             
+            {/* HEADER */}
+            <div className="p-4 bg-white border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2 font-black text-slate-800 uppercase text-xs tracking-widest">
+                    <MessageSquare size={16} className="text-blue-600" />
+                    Lab Chat / Notes
+                </div>
+                <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-full">
+                    {notes.length} Messages
+                </span>
+            </div>
+
             {/* MESSAGES LIST */}
-            <div  ref={scrollContainerRef} className="flex-grow overflow-y-auto p-4 space-y-4">
-                {notes.slice().reverse().map(note => ( // Reverse if your API sends newest first
+            <div ref={scrollContainerRef} className="flex-grow overflow-y-auto p-4 space-y-6 scroll-smooth">
+                {notes.map(note => (
                     <div 
                         key={note.id} 
-                        className={`group relative p-4 rounded-2xl border transition-all duration-200 
+                        className={`group relative max-w-[85%] p-4 rounded-3xl transition-all duration-300 shadow-sm
                             ${note.is_owner 
-                            ? "bg-blue-100 border-sky-100 ml-8" 
-                            : "bg-slate-200 border-slate-100 mr-8" 
-                        }`}
+                                ? "bg-blue-600 text-white ml-auto rounded-tr-none shadow-blue-100" 
+                                : "bg-white text-slate-800 mr-auto rounded-tl-none border border-slate-100" 
+                            }`}
                     >
-                        
+                        {/* OWNER ACTIONS */}
                         {note.is_owner && (
-                            <div className="absolute -top-3 right-4 z-10">
+                            <div className="absolute -top-3 right-0 flex items-center gap-1">
                                 {confirmDeleteId === note.id ? (
-                                    <div className="flex items-center gap-1 bg-white border border-red-200 shadow-lg rounded-full px-2 py-1  animate-in fade-in  duration-200">
-                                        <span className="text-[9px] font-black text-red-500 px-1 uppercase">Delete?</span>
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); deleteNote(note.id); }} 
-                                            className="p-1 hover:bg-red-50 text-red-600 rounded-full transition-colors"
-                                        >
-                                            <Check size={14} strokeWidth={3} />
-                                        </button>
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }} 
-                                            className="p-1 hover:bg-slate-50 text-slate-400 rounded-full transition-colors"
-                                        >
-                                            <X size={14} strokeWidth={3} />
-                                        </button>
+                                    <div className="flex bg-white border border-rose-100 shadow-xl rounded-full px-2 py-1 animate-in zoom-in-90">
+                                        <button onClick={() => deleteMutation.mutate(note.id)} className="p-1 text-rose-600 hover:bg-rose-50 rounded-full"><Check size={14} /></button>
+                                        <button onClick={() => setConfirmDeleteId(null)} className="p-1 text-slate-400 hover:bg-slate-50 rounded-full"><X size={14} /></button>
                                     </div>
                                 ) : (
-                                    <div className="flex items-center gap-1 bg-white border border-slate-200 shadow-sm rounded-full px-1 py-0.5 h-7  opacity-0 group-hover:opacity-100 transition-all duration-200 translate-y-1 group-hover:translate-y-0">
-                                        <button 
-                                            onClick={() => { setEditingId(note.id); setText(note.content); inputRef.current.focus(); }}
-                                            className="p-0.5 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-full transition-colors"
-                                        >
-                                            <Pencil size={12} />
-                                        </button>
-                                        <div className="w-[1px] h-3 bg-slate-100 mx-0.5"></div>
-                                        <button 
-                                            onClick={() => setConfirmDeleteId(note.id)}
-                                            className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
-                                        >
-                                            <Trash2 size={12} />
-                                        </button>
+                                    <div className="flex bg-white border border-slate-100 shadow-md rounded-full px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button onClick={() => handleEdit(note)} className="p-1 text-slate-400 hover:text-blue-600"><Pencil size={12} /></button>
+                                        <button onClick={() => setConfirmDeleteId(note.id)} className="p-1 text-slate-400 hover:text-rose-500"><Trash2 size={12} /></button>
                                     </div>
                                 )}
                             </div>
                         )}
 
-                        {/* HEADER */}
-                        <div className="flex items-center justify-between mb-1">
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-bold text-slate-900 tracking-tight">
-                                    {note.display_name}
-                                </span>
-                                <div className="w-1 h-1 rounded-full bg-slate-300"></div>
-                                <span className="text-[10px] text-slate-400 font-medium">
-                                    {formatTimeAgo(note.created_at)}
-                                </span>
-                            </div>
+                        <div className={`flex items-center gap-2 mb-1 text-[10px] font-black uppercase tracking-tight ${note.is_owner ? "text-blue-100" : "text-slate-400"}`}>
+                            {note.display_name} • {formatTimeAgo(note.created_at)}
                         </div>
 
-                        {/* CONTENT */}
-                        <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
                             {note.content}
                         </p>
                     </div>
                 ))}
-                
-                {/* AUTO-SCROLL ANCHOR */}
-                <div ref={messagesEndRef} />
+                <div ref={messagesEndRef} className="h-px w-px" />
             </div>
 
             {/* INPUT AREA */}
-            <form onSubmit={handleSubmit} className="p-4 bg-white border-t border-slate-100">
-                <div className="flex flex-col gap-2">
+            <form 
+                onSubmit={(e) => { e.preventDefault(); noteMutation.mutate({ id: editingId, content: text }); }} 
+                className="p-4 bg-white border-t border-slate-100"
+            >
+                <div className="relative flex flex-col gap-2">
+                    {editingId && (
+                        <div className="flex items-center justify-between px-2 text-[10px] font-bold text-blue-500 uppercase">
+                            Editing Note...
+                            <button onClick={() => {setEditingId(null); setText('');}} className="hover:underline">Cancel</button>
+                        </div>
+                    )}
+                    
                     <textarea
                         ref={inputRef}
                         value={text}
-                        onChange={(e) => {
-                            setText(e.target.value);
-                            e.target.style.height = 'auto';
-                            e.target.style.height = e.target.scrollHeight + 'px';
-                        }}
-                        placeholder={editingId ? "Correcting your note..." : "Drop a reminder..."}
-                        className="w-full text-sm p-3 bg-slate-100 border-none rounded-xl focus:ring-2 focus:ring-sky-500/20 resize-none outline-none min-h-[44px] max-h-[120px] transition-all"
-                        rows="1"
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder="Type a message..."
+                        className="w-full text-sm p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-blue-500/20 resize-none outline-none min-h-[56px] transition-all"
+                        rows="2"
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                                 e.preventDefault();
-                                handleSubmit(e);
+                                if (text.trim()) noteMutation.mutate({ id: editingId, content: text });
                             }
                         }}
                     />
                     
-                    <div className="flex items-center justify-between">
-                        {editingId ? (
-                            <button 
-                                type="button" 
-                                onClick={() => { setEditingId(null); setText(''); }}
-                                className="text-[10px] font-bold text-slate-400 hover:text-slate-600 uppercase tracking-wider"
-                            >
-                                Cancel Edit
-                            </button>
-                        ) : (
-                            <span className="text-[10px] text-slate-400 italic">
-                                Shift+Enter for new line
-                            </span>
-                        )}
-                        
-                        <button 
-                            type="submit" 
-                            disabled={!text.trim()}
-                            className="bg-slate-900 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg active:scale-95"
-                        >
-                            {editingId ? 'Update Note' : 'Post'}
-                        </button>
-                    </div>
+                    <button 
+                        type="submit" 
+                        disabled={!text.trim() || noteMutation.isPending}
+                        className="absolute bottom-2 right-2 bg-blue-600 text-white p-2.5 rounded-xl hover:bg-blue-700 disabled:opacity-30 transition-all shadow-lg active:scale-90"
+                    >
+                        {noteMutation.isPending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
+                    </button>
                 </div>
             </form>
         </div>

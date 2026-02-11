@@ -1,237 +1,161 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { useSuspenseQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios'; 
 
-
-// --- CSRF HELPER ---
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
-      }
-    }
-  }
-  return cookieValue;
-}
-
-// --- CONFIG ---
 const MODES = {
-  TRIP:     { label: 'Work Trip',    color: '#4f46e5', hasTime: false },
-  VACATION: { label: 'Vacation',     color: '#10b981', hasTime: false },
-  MEETING:  { label: 'Meeting',      color: '#f59e0b', hasTime: true  }
+  TRIP:     { label: 'Work Trip',    color: '#1518cc', hasTime: false },
+  VACATION: { label: 'Vacation',     color: '#0a4d20', hasTime: false },
+  MEETING:  { label: 'Meeting',      color: '#555361', hasTime: true  }
 };
 
-export default function TripCalendar() {
-  const calendarRef = useRef(null);
-  const [events, setEvents] = useState([]);
-  const [currentView, setCurrentView] = useState('dayGridMonth');
+// --- API LAYER ---
+const fetchCalendarEvents = async () => {
+  const { data } = await axios.get('/worktime/api/events/');
   
-  // MODAL STATE
-  const [modalOpen, setModalOpen] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false); // NEW STATE for Popup
+  return data.map(evt => {
+    let start = evt.start_date;
+    let end = evt.end_date;
+    let isAllDay = true;
 
-  const [modalData, setModalData] = useState({
-    id: null,       
-    title: '',
-    startStr: '',   
-    endStr: '',     
-    startTime: '',  
-    endTime: '',    
-    type: 'TRIP'
+    if (evt.start_time) {
+      start = `${evt.start_date}T${evt.start_time}`;
+      isAllDay = false;
+    }
+    
+    if (evt.end_time) {
+      end = `${evt.end_date}T${evt.end_time}`;
+    } else if (isAllDay) {
+      // FullCalendar end dates are exclusive for all-day events
+      const d = new Date(evt.end_date);
+      d.setDate(d.getDate() + 1);
+      end = d.toISOString().split('T')[0];
+    }
+
+    return {
+      id: evt.id,
+      title: evt.title,
+      start,
+      end,
+      allDay: isAllDay,
+      backgroundColor: MODES[evt.event_type]?.color || '#64748b',
+      extendedProps: { 
+        type: evt.event_type,
+        raw_end_date: evt.end_date 
+      }
+    };
+  });
+};
+
+export default function Calendar() {
+  const queryClient = useQueryClient();
+  const calendarRef = useRef(null);
+  const [currentView, setCurrentView] = useState('dayGridMonth');
+
+  // 1. DATA FETCHING
+  const { data: events } = useSuspenseQuery({
+    queryKey: ['calendarEvents'],
+    queryFn: fetchCalendarEvents,
   });
 
-  // 1. FETCH EVENTS
-  const fetchEvents = () => {
-    fetch('/worktime/api/events/')
-      .then(res => res.json())
-      .then(data => {
-        const formatted = data.map(evt => {
-            let start = evt.start_date;
-            let end = evt.end_date;
-            let isAllDay = true;
+  // MODAL STATE
+  const [modalOpen, setModalOpen] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [modalData, setModalData] = useState({
+    id: null, title: '', startStr: '', endStr: '', startTime: '', endTime: '', type: 'TRIP'
+  });
 
-            if (evt.start_time) {
-                start = `${evt.start_date}T${evt.start_time}`;
-                isAllDay = false;
-            }
-            if (evt.end_time) {
-                end = `${evt.end_date}T${evt.end_time}`;
-            } else if (isAllDay) {
-                const d = new Date(evt.end_date);
-                d.setDate(d.getDate() + 1);
-                end = d.toISOString().split('T')[0];
-            }
+  // 2. MUTATIONS (Now using Axios)
+  const saveMutation = useMutation({
+    mutationFn: async (payload) => {
+      const url = modalData.id 
+        ? `/worktime/api/events/${modalData.id}/` 
+        : '/worktime/api/events/';
+      const method = modalData.id ? 'patch' : 'post';
+      return axios[method](url, payload);
+    },
+    onSuccess: () => {
+      // Refresh both the calendar and the daily widget
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
+      queryClient.invalidateQueries({ queryKey: ['events', 'today'] });
+      setModalOpen(false);
+    }
+  });
 
-            return {
-                id: evt.id,
-                title: evt.title,
-                start: start,
-                end: end,
-                allDay: isAllDay,
-                backgroundColor: MODES[evt.event_type]?.color || '#64748b',
-                extendedProps: { 
-                    type: evt.event_type,
-                    raw_end_date: evt.end_date 
-                }
-            };
-        });
-        setEvents(formatted);
-      });
-  };
-
-  useEffect(() => { fetchEvents(); }, []);
-
-  // 2. OPEN MODAL (CREATE)
+  const deleteMutation = useMutation({
+    mutationFn: (id) => axios.delete(`/worktime/api/events/${id}/`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
+      queryClient.invalidateQueries({ queryKey: ['events', 'today'] });
+      setShowDeleteConfirm(false);
+      setModalOpen(false);
+    }
+  });
+  // --- EVENT HANDLERS ---
   const handleDateSelect = (selectInfo) => {
     const hasTime = selectInfo.startStr.includes('T');
-    const startTime = hasTime ? selectInfo.startStr.split('T')[1].substring(0, 5) : '';
-    const endTime = hasTime ? selectInfo.endStr.split('T')[1].substring(0, 5) : '';
-
     setModalData({
-        id: null,
-        title: '',
-        startStr: selectInfo.startStr.split('T')[0],
-        endStr: selectInfo.endStr.split('T')[0], 
-        startTime: startTime,
-        endTime: endTime,
-        type: hasTime ? 'MEETING' : 'TRIP'
+      id: null,
+      title: '',
+      startStr: selectInfo.startStr.split('T')[0],
+      endStr: selectInfo.endStr.split('T')[0],
+      startTime: hasTime ? selectInfo.startStr.split('T')[1].substring(0, 5) : '',
+      endTime: hasTime ? selectInfo.endStr.split('T')[1].substring(0, 5) : '',
+      type: hasTime ? 'MEETING' : 'TRIP'
     });
     setModalOpen(true);
     selectInfo.view.calendar.unselect();
   };
 
-  // 3. OPEN MODAL (EDIT)
   const handleEventClick = (clickInfo) => {
     const evt = clickInfo.event;
-    const props = evt.extendedProps;
-    
-    const startDate = evt.startStr.split('T')[0];
-    let endDate = props.raw_end_date;
-    
-    if (!endDate) {
-        if (evt.end) {
-             const d = new Date(evt.end);
-             if (evt.allDay) d.setDate(d.getDate() - 1); 
-             endDate = d.toISOString().split('T')[0];
-        } else {
-             endDate = startDate; 
-        }
-    }
-
-    const startTime = evt.startStr.includes('T') ? evt.startStr.split('T')[1].substring(0,5) : '';
-    let endTime = '';
-
-    if (evt.endStr && evt.endStr.includes('T')) {
-        endTime = evt.endStr.split('T')[1].substring(0,5);
-    }
-
     setModalData({
-        id: evt.id,
-        title: evt.title,
-        startStr: startDate,
-        endStr: endDate,
-        startTime: startTime,
-        endTime: endTime,
-        type: props.type || 'TRIP'
+      id: evt.id,
+      title: evt.title,
+      startStr: evt.startStr.split('T')[0],
+      endStr: evt.extendedProps.raw_end_date || evt.startStr.split('T')[0],
+      startTime: evt.startStr.includes('T') ? evt.startStr.split('T')[1].substring(0, 5) : '',
+      endTime: evt.endStr?.includes('T') ? evt.endStr.split('T')[1].substring(0, 5) : '',
+      type: evt.extendedProps.type || 'TRIP'
     });
     setModalOpen(true);
   };
 
-  // 4. SUBMIT FORM
-  const handleModalSubmit = async (e) => {
+  const handleModalSubmit = (e) => {
     e.preventDefault();
     const isTimeEvent = MODES[modalData.type].hasTime;
-    
-    const payload = {
-        title: modalData.title,
-        event_type: modalData.type,
-        start_date: modalData.startStr,
-        end_date: modalData.endStr, 
-        start_time: isTimeEvent ? modalData.startTime : null,
-        end_time: isTimeEvent ? modalData.endTime : null,
-    };
-
-    const csrftoken = getCookie('csrftoken');
-    const method = modalData.id ? 'PATCH' : 'POST';
-    const url = modalData.id 
-        ? `/worktime/api/events/${modalData.id}/` 
-        : '/worktime/api/events/';
-
-    try {
-        const res = await fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            setModalOpen(false);
-            fetchEvents();
-        } else {
-            alert("Error saving event.");
-        }
-    } catch (err) { console.error(err); }
-  };
-
-  // 5. DELETE EVENT LOGIC (SPLIT INTO TWO PARTS)
-  
-  // Part A: Just open the confirmation popup
-  const handleDeleteClick = (e) => {
-    if (e) e.preventDefault(); 
-    setShowDeleteConfirm(true); 
-  };
-
-  // Part B: Actually delete data
-  const handleFinalDelete = async () => {
-    const csrftoken = getCookie('csrftoken');
-    try {
-        await fetch(`/worktime/api/events/${modalData.id}/`, {
-            method: 'DELETE',
-            headers: { 'X-CSRFToken': csrftoken }
-        });
-        
-        setShowDeleteConfirm(false); // Close Popup
-        setModalOpen(false);         // Close Main Modal
-        fetchEvents();               // Refresh Calendar
-    } catch (error) {
-        console.error("Delete failed", error);
-        alert("Failed to delete event.");
-    }
-  };
-
-  // VIEW TOGGLE
-  const changeView = (viewName) => {
-    setCurrentView(viewName);
-    calendarRef.current.getApi().changeView(viewName);
+    saveMutation.mutate({
+      title: modalData.title,
+      event_type: modalData.type,
+      start_date: modalData.startStr,
+      end_date: modalData.endStr,
+      start_time: isTimeEvent ? modalData.startTime : null,
+      end_time: isTimeEvent ? modalData.endTime : null,
+    });
   };
 
   return (
-    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-[100vh] flex flex-col relative">
-      
-       <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-    <div>
-      <h2 className="text-2xl font-semibold text-slate-800">Calendar</h2>
-      <p className="text-sm text-slate-500 mt-1">
-        Set Meetings, Worktrips, Vacation
-      </p>
-    </div>
-      
-      
-        <div className="flex bg-slate-100 p-1 rounded-lg">
-            <button onClick={() => changeView('dayGridMonth')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition ${currentView === 'dayGridMonth' ? 'btn-selected' : 'btn-secondary'}`}>Month</button>
-            <button onClick={() => changeView('timeGridWeek')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition ${currentView === 'timeGridWeek' ? 'btn-selected' : 'btn-secondary'}`}>Week</button>
+    <div className="bg-gradient-to-bl from-blue-100 to-slate-100 p-6 rounded-xl border border-slate-200 shadow-sm h-[100vh] flex flex-col relative">
+      {/* Header & View Switcher */}
+      <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-4">Calendar</h1>
+          <p className="text-slate-500 font-bold uppercase text-[10px] tracking-[0.2em] mt-2 ml-1">Work trips and meetings</p>
+        </div>
+        <div className="flex bg-white/50 backdrop-blur p-1 rounded-lg border border-slate-200">
+          <button onClick={() => { setCurrentView('dayGridMonth'); calendarRef.current.getApi().changeView('dayGridMonth'); }} 
+                  className={`px-4 py-1.5 text-sm font-bold rounded-md transition ${currentView === 'dayGridMonth' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200'}`}>Month</button>
+          <button onClick={() => { setCurrentView('timeGridWeek'); calendarRef.current.getApi().changeView('timeGridWeek'); }} 
+                  className={`px-4 py-1.5 text-sm font-bold rounded-md transition ${currentView === 'timeGridWeek' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-200'}`}>Week</button>
         </div>
       </div>
 
-      {/* CALENDAR */}
-      <div className="flex-grow">
+      {/* Main Calendar Container */}
+      <div className="flex-grow bg-white rounded-b-xl overflow-hidden shadow-inner">
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
@@ -240,7 +164,7 @@ export default function TripCalendar() {
           editable={true}
           events={events}
           select={handleDateSelect}
-          eventClick={handleEventClick} 
+          eventClick={handleEventClick}
           headerToolbar={{ left: 'prev,next today', center: 'title', right: '' }}
           height="100%"
           slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
@@ -249,152 +173,67 @@ export default function TripCalendar() {
           slotMaxTime="24:00:00"
           allDaySlot={true}
           nowIndicator={true}
-          snapDuration="00:10:00"
           firstDay={1}
-          
         />
       </div>
 
-      {/* --- MAIN MODAL (Create & Edit) --- */}
+      {/* Save/Edit Modal */}
       {modalOpen && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/20 backdrop-blur-sm rounded-xl">
-            {/* Using max-w-md (448px) for consistency with the delete modal */}
-            <div className="bg-white p-6 rounded-xl shadow-xl w-full max-w-md border border-slate-200 animate-in fade-in zoom-in duration-200">
-                <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-lg font-semibold text-slate-800">
-                        {modalData.id ? 'Edit Event' : 'Add Event'}
-                    </h3>
-                    <button onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
-                </div>
-                
-                <form onSubmit={handleModalSubmit} className="space-y-4">
-                    {/* ... (Your Inputs remain exactly the same) ... */}
-                    <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1">Type</label>
-                        <select 
-                            className="w-full rounded-md border-slate-100 text-sm py-2 bg-slate-50"
-                            value={modalData.type}
-                            onChange={e => setModalData({...modalData, type: e.target.value})}
-                        >
-                            {Object.keys(MODES).map(key => (
-                                <option key={key} value={key}>{MODES[key].label}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1">Title</label>
-                        <input 
-                            autoFocus type="text" required
-                            className="w-full rounded-md border-slate-300 text-sm"
-                            value={modalData.title}
-                            onChange={e => setModalData({...modalData, title: e.target.value})}
-                        />
-                    </div>
-
-                    <div className="flex gap-2">
-                        <div className="flex-1">
-                            <label className="block text-xs font-medium text-slate-500 mb-1">Start Date</label>
-                            <input 
-                                type="date" required
-                                className="w-full rounded-md border-slate-300 text-sm"
-                                value={modalData.startStr}
-                                onChange={e => setModalData({...modalData, startStr: e.target.value})}
-                            />
-                        </div>
-                        <div className="flex-1">
-                            <label className="block text-xs font-medium text-slate-500 mb-1">End Date</label>
-                            <input 
-                                type="date" required
-                                className="w-full rounded-md border-slate-300 text-sm"
-                                value={modalData.endStr}
-                                onChange={e => setModalData({...modalData, endStr: e.target.value})}
-                            />
-                        </div>
-                    </div>
-
-                    {MODES[modalData.type].hasTime && (
-                        <div className="flex gap-2 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                            <div className="flex-1">
-                                <label className="block text-xs font-medium text-slate-500 mb-1">Start Time</label>
-                                <input 
-                                    type="time" required
-                                    className="w-full rounded-md border-slate-300 text-sm"
-                                    value={modalData.startTime}
-                                    onChange={e => setModalData({...modalData, startTime: e.target.value})}
-                                />
-                            </div>
-                            <div className="flex-1">
-                                <label className="block text-xs font-medium text-slate-500 mb-1">End Time</label>
-                                <input 
-                                    type="time" required
-                                    className="w-full rounded-md border-slate-300 text-sm"
-                                    value={modalData.endTime}
-                                    onChange={e => setModalData({...modalData, endTime: e.target.value})}
-                                />
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="flex gap-2 mt-6 pt-2 border-t border-slate-100">
-                        {modalData.id && (
-                            <button 
-                                type="button" 
-                                onClick={handleDeleteClick} // <--- UPDATED to Open Popup
-                                className="btn-delete flex items-center gap-1"
-                            >
-                                <Trash2 size={14} />
-                                Delete
-                            </button>
-                        )}
-                        <div className="flex-1"></div>
-                        <button type="button" onClick={() => setModalOpen(false)} className="btn-cancel">Cancel</button>
-                        <button type="submit" className="btn-primary">
-                            {modalData.id ? 'Update' : 'Save'}
-                        </button>
-                    </div>
-                </form>
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm p-4">
+          <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-md border border-slate-200">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold text-slate-900">{modalData.id ? 'Edit Event' : 'New Event'}</h3>
+              <button onClick={() => setModalOpen(false)} className="p-1 hover:bg-slate-100 rounded-full"><X size={20}/></button>
             </div>
+            <form onSubmit={handleModalSubmit} className="space-y-4">
+               <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Type</label>
+                  <select className="w-full rounded-lg border-slate-200 text-sm" value={modalData.type} onChange={e => setModalData({...modalData, type: e.target.value})}>
+                    {Object.keys(MODES).map(key => (<option key={key} value={key}>{MODES[key].label}</option>))}
+                  </select>
+               </div>
+               <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Title</label>
+                  <input autoFocus required className="w-full rounded-lg border-slate-200 text-sm" value={modalData.title} onChange={e => setModalData({...modalData, title: e.target.value})}/>
+               </div>
+               <div className="grid grid-cols-2 gap-3">
+                  <input type="date" className="rounded-lg border-slate-200 text-sm" value={modalData.startStr} onChange={e => setModalData({...modalData, startStr: e.target.value})}/>
+                  <input type="date" className="rounded-lg border-slate-200 text-sm" value={modalData.endStr} onChange={e => setModalData({...modalData, endStr: e.target.value})}/>
+               </div>
+               {MODES[modalData.type].hasTime && (
+                 <div className="grid grid-cols-2 gap-3 p-3 bg-blue-50/50 rounded-xl border border-blue-100">
+                   <input type="time" className="rounded-lg border-slate-200 text-sm" value={modalData.startTime} onChange={e => setModalData({...modalData, startTime: e.target.value})}/>
+                   <input type="time" className="rounded-lg border-slate-200 text-sm" value={modalData.endTime} onChange={e => setModalData({...modalData, endTime: e.target.value})}/>
+                 </div>
+               )}
+               <div className="flex gap-3 pt-4 border-t border-slate-100">
+                  {modalData.id && (
+                    <button type="button" onClick={() => setShowDeleteConfirm(true)} className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 size={16}/> Delete</button>
+                  )}
+                  <div className="flex-1"></div>
+                  <button type="submit" disabled={saveMutation.isPending} className="px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-lg shadow-lg disabled:opacity-50">
+                    {saveMutation.isPending ? 'Saving...' : 'Save'}
+                  </button>
+               </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* --- CONFIRMATION POPUP (The New Part) --- */}
+      {/* Delete Confirmation */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
-                
-                <div className="p-6 flex gap-5">
-                    <div className="flex-shrink-0 w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center border border-rose-100">
-                        <AlertTriangle size={24} />
-                    </div>
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-900">Delete this event?</h3>
-                        <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-                            This will permanently remove the event <span className="font-semibold text-slate-700">"{modalData.title}"</span>. You can't undo this action.
-                        </p>
-                    </div>
-                </div>
-
-                <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-                    <button 
-                        onClick={() => setShowDeleteConfirm(false)}
-                        className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition-colors"
-                    >
-                        Cancel
-                    </button>
-                    
-                    <button 
-                        onClick={handleFinalDelete} // <--- Calls the API now
-                        className="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm shadow-rose-200 transition-all flex items-center gap-2"
-                    >
-                        <Trash2 size={16} />
-                        <span>Yes, Delete</span>
-                    </button>
-                </div>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-slate-200">
+            <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4"><AlertTriangle size={24}/></div>
+            <h3 className="text-lg font-bold text-slate-900">Delete Event?</h3>
+            <p className="text-sm text-slate-500 mt-2">Permanently remove <span className="font-bold">"{modalData.title}"</span>?</p>
+            <div className="flex gap-3 mt-6">
+              <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 text-sm font-bold text-slate-600 bg-slate-100 rounded-lg">No, Keep</button>
+              <button onClick={() => deleteMutation.mutate(modalData.id)} className="flex-1 py-2 text-sm font-bold text-white bg-rose-600 rounded-lg">Yes, Delete</button>
             </div>
+          </div>
         </div>
       )}
-
     </div>
   );
 }

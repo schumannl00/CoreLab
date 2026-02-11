@@ -1,122 +1,102 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Plus, Clock, Calculator, Calendar, Edit2, Target, Download } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSuspenseQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { 
+  X, Plus, Clock,  Target, Edit2, 
+  Lock, Send, Calendar, CheckCircle2, AlertCircle, FileSpreadsheet, Loader2
+} from 'lucide-react';
+import { useToast } from '../../components/ToastContext';
+import InlineConfirm from '../../components/InlineConfirm';
 
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
-      }
-    }
-  }
-  return cookieValue;
-}
-
-const Toast = ({ message, type, onClose }) => {
-  useEffect(() => {
-    const timer = setTimeout(onClose, 5000); // Auto-hide after 4s
-    return () => clearTimeout(timer);
-  }, [onClose]);
-
-  return (
-    <div className={`fixed bottom-5 right-5 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border animate-in fade-in slide-in-from-bottom-4 duration-300 z-[9999] ${
-      type === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800'
-    }`}>
-      <div className={`p-1 rounded-full ${type === 'error' ? 'bg-red-200' : 'bg-green-200'}`}>
-        <X size={14} className="cursor-pointer" onClick={onClose} />
-      </div>
-      <span className="text-sm font-medium">{message}</span>
-    </div>
-  );
+// --- API FETCHERS ---
+const fetchData = async () => {
+  const [entriesRes, targetRes] = await Promise.all([
+    axios.get('/worktime/api/entries/'),
+    axios.get('/worktime/api/user-target/')
+  ]);
+  return { entries: entriesRes.data, target: targetRes.data.target || 160 };
 };
 
-const exportToCSV = (data) => {
-  if (!data || data.length === 0) return;
-
-  // 1. Column Headers
-  const headers = ['Date', 'Start Time', 'End Time', 'Duration (h)', 'Task Note'];
-  
-  // 2. Map data to your specific keys
+// --- CSV EXPORT UTILITY ---
+const handleExport = (data) => {
+  if (!data?.length) return;
+  const headers = ['Date', 'Start', 'End', 'Hours', 'Note'];
   const csvRows = data.map(item => [
     item.date,
-    item.start_time || '',
-    item.end_time || '',
+    item.start_time?.slice(0, 5) || '',
+    item.end_time?.slice(0, 5) || '',
     item.hours,
-    // We wrap the note in quotes to prevent commas from breaking the columns
-    `"${(item.note || '').replace(/"/g, '""')}"` 
+    `"${(item.note || '').replace(/"/g, '""')}"`
   ].join(','));
-
-  // 3. Assemble and Download
-  const csvContent = "\uFEFF" + [headers.join(','), ...csvRows].join('\n'); // \uFEFF helps Excel with German characters
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(["\uFEFF" + [headers.join(','), ...csvRows].join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  
-  link.setAttribute('href', url);
-  link.setAttribute('download', `timesheet_export_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
+  link.href = url;
+  link.download = `timesheet_${new Date().toISOString().split('T')[0]}.csv`;
   link.click();
-  document.body.removeChild(link);
 };
 
 export default function WorkTimeApp() {
-  const [entries, setEntries] = useState([]);
-  const [target, setTarget] = useState(160); // Default fallback
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const showToast = useToast();
+
+  // 1. FILTER & UI STATE
   const [filterStart, setFilterStart] = useState('');
   const [filterEnd, setFilterEnd] = useState('');
-  const [toast, setToast] = useState(null);
-
-  // MODAL STATE
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [shift, setShift] = useState({
-    id: null, 
-    date: new Date().toISOString().split('T')[0],
-    start: '8:00',
-    end: '16:00',
-    note: ''
+  const [isUnlockOpen, setIsUnlockOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
+  // 2. FORM STATE
+  const [shift, setShift] = useState({ id: null, date: '', start: '08:00', end: '16:00', note: '' });
+  const [unlockReason, setUnlockReason] = useState('');
+
+  // 3. DATA QUERIES
+  const { data } = useSuspenseQuery({
+    queryKey: ['worktime'],
+    queryFn: fetchData
   });
-  
-  const [calculatedDuration, setCalculatedDuration] = useState(0);
+  const { entries, target } = data;
 
-  const formatDateDE = (dateString) => {
-    if (!dateString) return '';
-    return new Date(dateString).toLocaleDateString('de-DE', {
-      weekday: 'short',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    });
-  };
+  // 4. MUTATIONS
+  const saveMutation = useMutation({
+  mutationFn: (payload) => {
+    const url = payload.id ? `/worktime/api/entries/${payload.id}/` : '/worktime/api/entries/';
+    return axios[payload.id ? 'put' : 'post'](url, payload);
+  },
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: ['worktime'] });
+    setIsModalOpen(false);
+    showToast("Time logged successfully", "success");
+  },
+  onError: (err) => {
+    const errorData = err.response?.data;
+    // Check if the error message from Django contains "locked"
+    const isLocked = JSON.stringify(errorData).toLowerCase().includes("locked");
 
-  // --- FETCH ENTRIES & USER TARGET ---
-  useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      fetch('/worktime/api/entries/').then(res => res.ok ? res.json() : []),
-      fetch('/worktime/api/user-target/').then(res => res.ok ? res.json() : { monthly_target: 160 })
-    ])
-    .then(([entriesData, targetData]) => {
-      setEntries(entriesData);
-      setTarget(targetData.target || 160);
-      setLoading(false);
-    })
-    .catch(err => {
-      console.error(err);
-      setLoading(false);
-    });
-  }, []);
+    if (isLocked) {
+      setIsModalOpen(false);
+      setIsUnlockOpen(true);
+      showToast("This period is locked", "warning");
+    } else {
+      showToast(errorData?.non_field_errors?.[0] || "Save failed", "error");
+    }
+  }
+});
 
-  // --- FILTER & STATS ---
+  const deleteMutation = useMutation({
+    mutationFn: (id) => axios.delete(`/worktime/api/entries/${id}/`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['worktime'] });
+      showToast("Entry removed", "success");
+    }
+  });
+
+  // 5. DERIVED STATS
   const filteredEntries = useMemo(() => {
-    return entries.filter(entry => {
-      if (!filterStart && !filterEnd) return true;
-      if (filterStart && entry.date < filterStart) return false;
-      if (filterEnd && entry.date > filterEnd) return false;
+    return entries.filter(e => {
+      if (filterStart && e.date < filterStart) return false;
+      if (filterEnd && e.date > filterEnd) return false;
       return true;
     });
   }, [entries, filterStart, filterEnd]);
@@ -124,294 +104,192 @@ export default function WorkTimeApp() {
   const stats = useMemo(() => {
     const sum = (arr) => arr.reduce((acc, curr) => acc + (parseFloat(curr.hours) || 0), 0);
     const now = new Date();
-    const thisMonthEntries = entries.filter(e => {
-        const d = new Date(e.date);
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    const currentMonth = entries.filter(e => {
+      const d = new Date(e.date);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
     });
-
-    const monthlyTotal = sum(thisMonthEntries);
-
-    const isFiltered = filterStart || filterEnd;
-    const selectionLabel = isFiltered ? "Filtered Selection" : "All-time Total";
+    const monthlyTotal = sum(currentMonth);
     return {
-        allTime: sum(entries).toFixed(2),
-        thisMonth: monthlyTotal.toFixed(2),
-        selection: sum(filteredEntries).toFixed(2),
-        selectionLabel: selectionLabel, 
-        percent: Math.min((monthlyTotal / target) * 100, 100).toFixed(1),
-        remaining: Math.max(target - monthlyTotal, 0).toFixed(1)
+      monthly: monthlyTotal.toFixed(2),
+      selection: sum(filteredEntries).toFixed(2),
+      percent: Math.min((monthlyTotal / target) * 100, 100).toFixed(1),
+      remaining: Math.max(target - monthlyTotal, 0).toFixed(1)
     };
   }, [entries, filteredEntries, target]);
 
-  // --- DURATION CALC ---
-  useEffect(() => {
-    const calculateHours = () => {
-      if (!shift.start || !shift.end) return 0;
-      const [startH, startM] = shift.start.split(':').map(Number);
-      const [endH, endM] = shift.end.split(':').map(Number);
-      
-      let diffMinutes = (endH * 60 + endM) - (startH * 60 + startM);
-      if (diffMinutes < 0) diffMinutes += 24 * 60; 
-      
-      return (diffMinutes / 60).toFixed(2);
-    };
-    setCalculatedDuration(calculateHours());
+  const calculatedHours = useMemo(() => {
+    const [sH, sM] = shift.start.split(':').map(Number);
+    const [eH, eM] = shift.end.split(':').map(Number);
+    let diff = (eH * 60 + eM) - (sH * 60 + sM);
+    if (diff < 0) diff += 1440;
+    return (diff / 60).toFixed(2);
   }, [shift.start, shift.end]);
 
-  const handleEditClick = (entry) => {
-    if (entry.start_time && entry.end_time) {
-        setShift({
-            id: entry.id,
-            date: entry.date,
-            start: entry.start_time.substring(0, 5),
-            end: entry.end_time.substring(0, 5),
-            note: entry.note || ''
-        });
-    } else {
-        const durationHours = parseFloat(entry.hours);
-        const startHour = 8;
-        const totalMinutes = durationHours * 60;
-        const endTotalMinutes = (startHour * 60) + totalMinutes;
-        const endH = Math.floor(endTotalMinutes / 60) % 24;
-        const endM = Math.round(endTotalMinutes % 60);
-        
-        setShift({
-            id: entry.id,
-            date: entry.date,
-            start: '08:00',
-            end: `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`,
-            note: entry.note || ''
-        });
-    }
-    setIsModalOpen(true);
-  };
-
-  const handleSaveEntry = async () => {
-    const csrftoken = getCookie('csrftoken');
-    const payload = {
-        date: shift.date,
-        hours: calculatedDuration, 
-        note: shift.note,
-        start_time: shift.start,
-        end_time: shift.end
-    };
-
-    const isEdit = !!shift.id;
-    const url = isEdit ? `/worktime/api/entries/${shift.id}/` : '/worktime/api/entries/';
-    const method = isEdit ? 'PUT' : 'POST';
-
-    try {
-      const res = await fetch(url, {
-        method: method,
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-        body: JSON.stringify(payload)
-      });
-      
-      if (res.ok) {
-        const savedEntry = await res.json();
-        if (isEdit) {
-            setEntries(entries.map(e => e.id === shift.id ? savedEntry : e));
-        } else {
-            setEntries([savedEntry, ...entries]);
-        }
-        setIsModalOpen(false);
-      } else {
-            const errorData = await res.json();
-            let msg = "An error occurred";
-            
-            if (errorData.non_field_errors) msg = errorData.non_field_errors[0];
-            else if (typeof errorData === 'object') msg = Object.values(errorData).flat()[0];
-
-            setToast({ message: msg, type: "error" });
-        }
-      } catch (err) { console.error(err); }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this entry?')) return;
-    const csrftoken = getCookie('csrftoken');
-    await fetch(`/worktime/api/entries/${id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
-    setEntries(entries.filter(e => e.id !== id));
-  };
-
-  const openNewModal = () => {
-    setShift({ id: null, date: new Date().toISOString().split('T')[0], start: '08:00', end: '16:00', note: '' });
-    setIsModalOpen(true);
-  }
-
-  if (loading) return <div className="p-4 text-slate-500">Loading your timesheet...</div>;
-
   return (
-    <div className="space-y-8 relative">
+    <div className="p-8 space-y-8 max-w-7xl mx-auto">
       
-      {/* STATS & PROGRESS DASHBOARD */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="stat-card p-6 bg-white rounded-xl shadow-sm border border-slate-100">
-          <p className="text-xs font-bold text-slate-400 uppercase">This month</p>
-          <p className="text-3xl font-bold text-blue-600 mt-1">{stats.thisMonth}h</p>
+      <div className="flex flex-col md:flex-row justify-between items-end gap-6">
+        <div>
+          <h1 className="text-4xl font-black text-slate-900 tracking-tighter uppercase">Timesheet</h1>
+          <p className="text-slate-400 font-bold text-[10px] tracking-[0.3em] mt-1">Personnel Resource Management</p>
         </div>
+        <div className="flex gap-3 w-full md:w-auto">
+          <button onClick={() => handleExport(filteredEntries)} className="flex-1 md:flex-none px-6 py-4 rounded-2xl bg-white border border-slate-100 shadow-sm font-black text-[10px] tracking-widest text-slate-500 hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
+            <FileSpreadsheet size={16} /> EXPORT CSV
+          </button>
+          <button onClick={() => { setShift({ id: null, date: new Date().toISOString().split('T')[0], start: '08:00', end: '16:00', note: '' }); setIsModalOpen(true); }} className="flex-1 md:flex-none px-8 py-4 rounded-2xl bg-blue-600 text-white font-black text-[10px] tracking-widest shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all flex items-center justify-center gap-2">
+            <Plus size={16} strokeWidth={3} /> LOG SHIFT
+          </button>
+        </div>
+      </div>
 
-        {/* PROGRESS BAR CARD */}
-        <div className="md:col-span-2 stat-card p-6 bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col justify-center">
-          <div className="flex justify-between items-center mb-2">
-            <p className="text-xs font-bold text-slate-400 uppercase flex items-center gap-2">
-              <Target size={14} className="text-blue-500"/> Monthly Goal Progress
-            </p>
-            <span className="text-xs font-bold text-blue-600">{stats.percent}%</span>
-          </div>
-          <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-            <div 
-              className="bg-blue-600 h-full rounded-full transition-all duration-1000 ease-out"
-              style={{ width: `${stats.percent}%` }}
-            ></div>
-          </div>
-          <div className="flex justify-between mt-2">
-            <p className="text-[10px] text-slate-400 italic">
-              {stats.remaining > 0 
-                ? `${stats.remaining}h remaining to reach ${target}h` 
-                : "Target achieved! 🎉"}
-            </p>
-            <p className="text-[10px] font-bold text-slate-500 uppercase">{target}h Target</p>
+      {/* STATS BENTO */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-50 shadow-sm flex flex-col justify-between">
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Month</span>
+          <div className="flex items-baseline gap-2 mt-4">
+            <span className="text-5xl font-black text-slate-900">{stats.monthly}</span>
+            <span className="text-sm font-bold text-slate-400">/ {target}h</span>
           </div>
         </div>
 
-       <div className="stat-card p-6 bg-white rounded-xl shadow-sm border border-slate-100">
-        <p className={`text-xs font-bold uppercase transition-colors duration-300 ${
-          filterStart || filterEnd ? 'text-amber-500' : 'text-slate-400'
-        }`}>
-          {stats.selectionLabel}
-        </p>
-        <p className="text-3xl font-bold text-slate-800 mt-1">{stats.selection}h</p>
+        <div className="lg:col-span-2 bg-slate-900 p-8 rounded-[2.5rem] shadow-2xl flex flex-col justify-center text-white">
+          <div className="flex justify-between items-center mb-6">
+             <div className="flex items-center gap-3">
+                <div className="p-2 bg-blue-500 rounded-xl"><Target size={20} /></div>
+                <span className="text-xs font-black uppercase tracking-widest text-slate-400">Monthly Quota</span>
+             </div>
+             <span className="text-2xl font-black text-blue-400">{stats.percent}%</span>
+          </div>
+                
+          <div className="h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div className="h-full bg-blue-500 rounded-full shadow-[0_0_20px_rgba(59,130,246,0.5)] transition-all duration-1000" style={{ width: `${stats.percent}%` }} />
+          </div>
+          <p className="mt-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+            {stats.remaining > 0 ? `${stats.remaining} Hours to reach objective` : "Monthly Target Achieved"}
+          </p>
+        </div>
       </div>
-      </div>
 
-      {/* TOOLBAR */}
-     <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-  <div className="flex gap-2 items-center bg-slate-50 p-2 rounded-lg">
-    <span className="text-xs font-bold text-slate-400 uppercase ml-2">Filter</span>
-    <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
-           value={filterStart} onChange={e => setFilterStart(e.target.value)} />
-    <span className="text-slate-400">-</span>
-    <input type="date" className="bg-white border border-slate-200 rounded-md p-1 text-sm text-slate-700 outline-none focus:ring-1 focus:ring-blue-500" 
-           value={filterEnd} onChange={e => setFilterEnd(e.target.value)} />
-    {(filterStart || filterEnd) && 
-        <button onClick={() => {setFilterStart(''); setFilterEnd('')}} className="text-xs text-blue-600 font-bold px-2 hover:underline">Clear</button>
-    }
-  </div>
+      {/* FILTERS & LIST */}
+      <div className="bg-white rounded-[3rem] border border-slate-100 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
+           <div className="flex items-center gap-4 bg-slate-50 px-6 py-2 rounded-2xl border border-slate-100">
+              <Calendar size={16} className="text-slate-400" />
+              <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="bg-transparent text-xs font-black outline-none text-slate-600" />
+              <span className="text-slate-300 font-bold">→</span>
+              <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="bg-transparent text-xs font-black outline-none text-slate-600" />
+              {(filterStart || filterEnd) && <button onClick={() => {setFilterStart(''); setFilterEnd('')}} className="ml-4 text-blue-600 font-black text-[10px] hover:underline">RESET</button>}
+           </div>
+           <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-4">
+              Showing {filteredEntries.length} Records • {stats.selection}h Total
+           </div>
+        </div>
 
-  <div className="flex gap-3"> {/* Container for buttons */}
-    <button 
-      onClick={() => exportToCSV(filteredEntries)} 
-      className="bg-white text-slate-600 border border-slate-200 px-4 py-2.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 transition-all active:scale-95 text-sm font-bold"
-    >
-      <Download size={18} /> Export CSV
-    </button>
-
-    <button onClick={openNewModal} className="bg-slate-900 text-white px-6 py-2.5 rounded-lg hover:bg-slate-800 flex items-center gap-2 shadow-md transition-all active:scale-95 text-sm font-bold">
-      <Plus size={18} /> Log Time
-    </button>
-  </div>
-</div>
-
-      {/* TABLE */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden flex flex-col max-h-[600px]">
-        <div className="overflow-y-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="text-slate-500 text-xs uppercase font-semibold sticky top-0 z-10 shadow-sm bg-slate-50">
-              <tr>
-                <th className="py-4 px-6">Date</th>
-                <th className="py-4 px-6">Time Window</th>
-                <th className="py-4 px-6">Duration</th>
-                <th className="py-4 px-6">Task Note</th>
-                <th className="py-4 px-6 text-right">Actions</th>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-50">
+                <th className="py-6 px-10">Date</th>
+                <th className="py-6 px-10">Interval</th>
+                <th className="py-6 px-10">Duration</th>
+                <th className="py-6 px-10">Context</th>
+                <th className="py-6 px-10 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
               {filteredEntries.map(entry => (
-                <tr key={entry.id} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3 px-6 font-medium text-slate-700 whitespace-nowrap">
-                     {formatDateDE(entry.date)}
+                <tr key={entry.id} className="group hover:bg-slate-50/50 transition-all">
+                  <td className="py-5 px-10 font-black text-slate-700 text-sm">
+                    {new Date(entry.date).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}
                   </td>
-                  <td className="py-3 px-6 text-slate-400 text-xs font-mono">
-                      {entry.start_time && entry.end_time 
-                          ? `${entry.start_time.slice(0,5)} - ${entry.end_time.slice(0,5)}` 
-                          : '-'}
+                  <td className="py-5 px-10 text-[11px] font-bold text-slate-400 tabular-nums">
+                    {entry.start_time?.slice(0,5)} — {entry.end_time?.slice(0,5)}
                   </td>
-                  <td className="py-3 px-6 font-bold text-blue-600">{entry.hours}h</td>
-                  <td className="py-3 px-6 text-slate-500 truncate max-w-xs">{entry.note || <span className="text-slate-300 italic">No note</span>}</td>
-                  <td className="py-3 px-6 text-right flex justify-end gap-2">
-                    <button onClick={() => handleEditClick(entry)} className="text-slate-400 hover:text-blue-600 p-1.5 rounded-md hover:bg-blue-50 transition">
-                      <Edit2 size={16} />
-                    </button>
-                    <button onClick={() => handleDelete(entry.id)} className="text-slate-400 hover:text-red-600 p-1.5 rounded-md hover:bg-red-50 transition">
-                      <X size={16} />
-                    </button>
+                  <td className="py-5 px-10 font-black text-blue-600">{entry.hours}h</td>
+                  <td className="py-5 px-10 text-xs text-slate-500 max-w-xs truncate font-medium">
+                    {entry.note || <span className="opacity-30 italic">No report</span>}
+                  </td>
+                  <td className="py-5 px-10 text-right">
+                    <div className="flex justify-end gap-2">
+                       {deletingId === entry.id ? (
+                         <InlineConfirm onConfirm={() => deleteMutation.mutate(entry.id)} onCancel={() => setDeletingId(null)} />
+                       ) : (
+                         <>
+                           <button onClick={() => {
+                             setShift({ id: entry.id, date: entry.date, start: entry.start_time?.slice(0,5), end: entry.end_time?.slice(0,5), note: entry.note || '' });
+                             setIsModalOpen(true);
+                           }} className="p-2 text-slate-300 hover:text-blue-600 transition-colors"><Edit2 size={16} /></button>
+                           <button onClick={() => setDeletingId(entry.id)} className="p-2 text-slate-300 hover:text-rose-500 transition-colors"><X size={16} /></button>
+                         </>
+                       )}
+                    </div>
                   </td>
                 </tr>
               ))}
-              {filteredEntries.length === 0 && (
-                   <tr><td colSpan="5" className="p-12 text-center text-slate-400 italic">No time entries found for this period.</td></tr>
-              )}
             </tbody>
           </table>
         </div>
-        
       </div>
 
-      {/* MODAL */}
+      {/* MODAL: LOG TIME */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
-            <div className="bg-slate-50 px-6 py-4 border-b border-slate-100 flex justify-between items-center">
-                <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
-                    <Clock size={20} className="text-blue-600"/> 
-                    {shift.id ? 'Modify Shift' : 'Log New Shift'}
-                </h3>
-                <button onClick={() => setIsModalOpen(false)} className="p-1 hover:bg-slate-200 rounded-full transition"><X size={20} className="text-slate-400 text-slate-600"/></button>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-300">
+          <div className="bg-white w-full max-w-md rounded-[3rem] shadow-2xl overflow-hidden">
+            <div className="p-10 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+               <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter flex items-center gap-3">
+                  <Clock size={20} className="text-blue-600" /> {shift.id ? 'Edit Log' : 'Log Shift'}
+               </h3>
+               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-900"><X size={24}/></button>
             </div>
-            
-            <div className="p-6 space-y-5">
-                <div>
-                    <label className="text-xs font-bold text-slate-400 uppercase mb-1 block">Date of Work</label>
-                    <input type="date" value={shift.date} onChange={e => setShift({...shift, date: e.target.value})} 
-                           className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 transition" />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                    <div>
-                        <label className="text-xs font-bold text-slate-400 uppercase mb-1 block">Start Time</label>
-                        <input type="time" value={shift.start} onChange={e => setShift({...shift, start: e.target.value})} 
-                               className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-center font-mono outline-none focus:ring-2 focus:ring-blue-500 text-slate-600" />
-                    </div>
-                    <div>
-                        <label className="text-xs font-bold text-slate-400 uppercase mb-1 block">End Time</label>
-                        <input type="time" value={shift.end} onChange={e => setShift({...shift, end: e.target.value})} 
-                               className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-center font-mono outline-none focus:ring-2 focus:ring-blue-500 text-slate-600" />
-                    </div>
-                </div>
-                <div className="flex justify-between bg-blue-50 p-4 rounded-xl border border-blue-100 items-center">
-                    <div className="flex items-center gap-2 text-blue-700 font-bold text-sm uppercase tracking-tight"><Calculator size={18}/> Calculated Duration</div>
-                    <span className="text-2xl font-black text-blue-900">{calculatedDuration} <small className="text-xs font-normal">hrs</small></span>
-                </div>
-                <div>
-                    <label className="text-xs font-bold text-slate-400 uppercase mb-1 block">Task Description (Optional)</label>
-                    <textarea value={shift.note} onChange={e => setShift({...shift, note: e.target.value})} placeholder="e.g. HPLC Calibration, Sample Prep..."
-                           className="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 min-h-[80px] text-slate-700" />
-                </div>
-            </div>
-
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-                <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-semibold text-slate-500 hover:text-slate-800 transition">Discard</button>
-                <button onClick={handleSaveEntry} className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold shadow-md hover:bg-blue-700 transition active:scale-95">Save Entry</button>
+            <div className="p-10 space-y-8">
+               <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Date</label>
+                  <input type="date" value={shift.date} onChange={e => setShift({...shift, date: e.target.value})} className="w-full p-4 rounded-2xl bg-slate-50 border-none font-bold outline-none ring-2 ring-transparent focus:ring-blue-500/10" />
+               </div>
+               <div className="grid grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Start</label>
+                    <input type="time" value={shift.start} onChange={e => setShift({...shift, start: e.target.value})} className="w-full p-4 rounded-2xl bg-slate-50 border-none text-center font-black outline-none" />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">End</label>
+                    <input type="time" value={shift.end} onChange={e => setShift({...shift, end: e.target.value})} className="w-full p-4 rounded-2xl bg-slate-50 border-none text-center font-black outline-none" />
+                  </div>
+               </div>
+               <div className="bg-blue-600 p-6 rounded-3xl flex justify-between items-center text-white shadow-xl shadow-blue-100">
+                  <span className="text-[10px] font-black uppercase tracking-widest">Calculated Net</span>
+                  <span className="text-3xl font-black">{calculatedHours} <span className="text-sm opacity-60">h</span></span>
+               </div>
+               <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Task Note</label>
+                  <textarea value={shift.note} onChange={e => setShift({...shift, note: e.target.value})} className="w-full p-4 rounded-2xl bg-slate-50 border-none font-medium text-sm outline-none resize-none h-24" placeholder="Brief context..." />
+               </div>
+               <button onClick={() => saveMutation.mutate({ ...shift, hours: calculatedHours, start_time: shift.start, end_time: shift.end })} disabled={saveMutation.isPending} className="w-full py-5 rounded-[2rem] bg-slate-900 text-white font-black text-xs uppercase tracking-[0.2em] shadow-xl hover:bg-blue-600 transition-all flex items-center justify-center gap-3">
+                  {saveMutation.isPending ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                  COMMIT TO LEDGER
+               </button>
             </div>
           </div>
         </div>
       )}
-      {toast && (
-        <Toast 
-          message={toast.message} 
-          type={toast.type} 
-          onClose={() => setToast(null)} 
-        />
+
+      {/* MODAL: UNLOCK */}
+      {isUnlockOpen && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/90 backdrop-blur-xl animate-in zoom-in-95 duration-200">
+          <div className="bg-white w-full max-w-sm rounded-[2.5rem] shadow-2xl overflow-hidden border-2 border-amber-400">
+            <div className="p-8 bg-amber-50 border-b border-amber-100 flex items-center gap-4">
+              <div className="p-3 bg-amber-400 rounded-2xl text-white shadow-lg shadow-amber-200"><Lock size={20}/></div>
+              <h3 className="font-black text-slate-900 tracking-tighter uppercase text-sm">Month Finalized</h3>
+            </div>
+            <div className="p-8 space-y-6">
+              <p className="text-xs font-medium text-slate-500 leading-relaxed">This period is locked for accounting. To modify entries, an administrative unlock is required.</p>
+              <textarea autoFocus value={unlockReason} onChange={e => setUnlockReason(e.target.value)} placeholder="State the reason for adjustment..." className="w-full p-4 bg-slate-50 rounded-2xl border-none outline-none focus:ring-2 focus:ring-amber-500 text-sm h-32 resize-none" />
+              <button onClick={() => axios.post('/worktime/api/unlock-requests/', { month: new Date(shift.date).getMonth() + 1, year: new Date(shift.date).getFullYear(), reason: unlockReason }).then(() => { setIsUnlockOpen(false); showToast("Request dispatched", "success"); })} disabled={!unlockReason} className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-[10px] tracking-widest uppercase hover:bg-amber-500 transition-all">DISPATCH REQUEST</button>
+              <button onClick={() => setIsUnlockOpen(false)} className="w-full text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-900">Cancel</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

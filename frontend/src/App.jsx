@@ -69,7 +69,7 @@ export default function App() {
           loading={wikiLoading}
         />
         
-        <main className="flex-grow overflow-y-auto relative bg-slate-50/30">
+        <main className="flex-grow overflow-y-auto relative bg-gradient-to-bl from-blue-100 to-slate-100">
           <Routes>
             
             <Route path="/" element={ <ProtectedRoute user={window.LAB_CONFIG?.user}>

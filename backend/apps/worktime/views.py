@@ -2,20 +2,29 @@
 # worktime/views.py
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
-from .models import WorkEntry, CalendarEvent, UserProfile
+from urllib3 import request
+from .models import WorkEntry, CalendarEvent, UserProfile, UnlockRequest
 from backend.apps.wiki.models import WikiPage
 from rest_framework import generics
-from rest_framework.permissions import IsAuthenticated
-from .serializers import WorkEntrySerializer, CalendarEventSerializer
+from rest_framework.permissions import IsAuthenticated, BasePermission
+from .serializers import WorkEntrySerializer, CalendarEventSerializer, UnlockRequestSerializer
 from django.utils import timezone
 from django.db.models import Sum
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from django.contrib.auth.models import User
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.db.models import Q
 
 
+class IsOwnerOrAdmin(BasePermission):
+    """
+    Custom permission to only allow owners of an object or admins to edit/view it.
+    """
+    def has_object_permission(self, request, view, obj):
+        return obj.user == request.user or request.user.is_staff
+    
 class WorkEntryListCreateAPI(generics.ListCreateAPIView):
     serializer_class = WorkEntrySerializer
     permission_classes = [IsAuthenticated]
@@ -45,57 +54,55 @@ class CalendarListCreateAPI(generics.ListCreateAPIView):
     serializer_class = CalendarEventSerializer
     permission_classes = [IsAuthenticated]
 
+   
     def get_queryset(self):
-        return CalendarEvent.objects.filter(user=self.request.user)
+        queryset = CalendarEvent.objects.filter(user=self.request.user)
+        target_date = self.request.query_params.get('date')
+        
+        if target_date:
+            
+            queryset = queryset.filter(
+                Q(start_date__lte=target_date) & Q(end_date__gte=target_date)
+            )
+        return queryset
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
         
-# Add this new class
+
 class CalendarEventDetailAPI(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = CalendarEventSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
 
     def get_queryset(self):
         return CalendarEvent.objects.filter(user=self.request.user)
     
     
-@login_required
-def overview(request):
-    return render(request, "worktime/overview.html", {
-        # We only pass data that React CANNOT fetch easily (like global sidebar nav)
-        'wiki_pages': WikiPage.objects.all() 
-    })
-    
-@login_required
-def planner(request):
-    return render(request, "worktime/planner.html", {
-        'wiki_pages': WikiPage.objects.all()
-    })
-    
-    
-    
-@login_required
 @api_view(['GET'])
+@permission_classes([IsAuthenticated]) 
 def get_worktime_stats(request):
     user = request.user
     now = timezone.now()
     
-    # Calculate total hours logged this month
+    # Calculate total hours
     total_logged = WorkEntry.objects.filter(
         user=user,
         date__month=now.month,
         date__year=now.year
     ).aggregate(total=Sum('hours'))['total'] or 0
     
-    # Get target from profile (fallback to 160 if profile doesn't exist)
-    target = getattr(user.profile, 'monthly_target_hours', 160)
+    # Use .get() or try/except to prevent 500 errors on missing profiles
+    try:
+        profile = user.profile
+        target = float(profile.monthly_target_hours)
+    except (AttributeError, UserProfile.DoesNotExist):
+        target = 160.0
     
     return Response({
-        'logged': total_logged,
+        'logged': float(total_logged),
         'target': target,
-        'remaining': max(0, float(target) - float(total_logged)),
-        'percentage': (float(total_logged) / float(target)) * 100 if target > 0 else 0
+        'remaining': max(0, target - float(total_logged)),
+        'percentage': (float(total_logged) / target) * 100 if target > 0 else 0
     })
     
     
@@ -105,3 +112,19 @@ def get_worktime_stats(request):
 def create_user_profile(sender, instance, created, **kwargs):
     if created:
         UserProfile.objects.create(user=instance)
+        
+        
+
+
+class UnlockRequestListCreateView(generics.ListCreateAPIView):
+    serializer_class = UnlockRequestSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return UnlockRequest.objects.all()
+        return UnlockRequest.objects.filter(user=user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user, status='PENDING')
