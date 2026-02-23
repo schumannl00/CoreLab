@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from django.core.exceptions import ValidationError as DjangoValidationError
 from backend.core.permissions import IsOwnerOrReadOnly
 from django.db.models import Q
+from django.db import transaction
 
 
 
@@ -58,18 +59,24 @@ def quick_book(request):
     
     now = timezone.now()
     end_time = now + timedelta(minutes=60)
-    
-    booking = PCBooking(
-        resource=resource_id,
-        user=user,
-        start_time=now,
-        end_time=end_time
-    )
+    try: 
+        with transaction.atomic():
+            booking = PCBooking(
+                resource=resource_id,
+                user=user,
+                start_time=now,
+                end_time=end_time
+            )
+            booking.full_clean() # Run model validation (overlap check)
+            booking.save()
+            return Response({"status": "Successful booking", "id": booking.id})
 
-    try:
-        booking.clean() # Run model validation (overlap check)
-        booking.save()
-        return Response({"status": "Successful booking", "id": booking.id})
+   
+           
+        
     except DjangoValidationError as e:
-        msg = e.messages[0] if hasattr(e, 'messages') else str(e)
+        
+        msg = e.message_dict if hasattr(e, 'message_dict') else str(e)
         return Response({"error": msg}, status=400)
+    except Exception as e:
+        return Response({"error": "An unexpected error occurred."}, status=500)

@@ -1,7 +1,0 @@
-worktime: './src/entries/worktime.jsx',
-        planner: './src/entries/calendar.jsx',
-        drive: './src/entries/drive.jsx',
-        devices : './src/entries/devices.jsx', 
-        medicalimageconverter : './src/entries/image_converter.jsx',
-        status : './src/entries/status.jsx',
-        chat : './src/entries/chat.jsx'

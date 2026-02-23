@@ -1,55 +1,83 @@
-import React, { useState, useEffect, } from 'react';
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { BookOpen, ArrowRight } from 'lucide-react';
-import { Link, } from 'react-router-dom';
+import { BookOpen, ArrowRight, User } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+const fetchRecentPubs = async () => {
+  const { data } = await axios.get('/filedrive/api/publications/?recent=true');
+  return data.slice(0, 3);
+};
 
 const RecentResearchWidget = () => {
-  const [recentPubs, setRecentPubs] = useState([]);
-
-  useEffect(() => {
-    // Fetch recent papers
-    axios.get('/filedrive/api/publications/?recent=true')
-      .then(res => setRecentPubs(res.data.slice(0, 3))) // 3 fits the 2/3 block nicely
-      .catch(err => console.error(err));
-  }, []);
+  // 1. DATA QUERY
+  const { data: recentPubs = [], isLoading } = useQuery({
+    queryKey: ['publications', 'recent-widget'],
+    queryFn: fetchRecentPubs,
+    staleTime: 60000 * 5, // Research doesn't change every minute
+  });
 
   return (
-    <div className="bg-white border border-slate-200 rounded-[2rem] p-6 shadow-sm flex flex-col h-full">
-      <div className="flex justify-between items-center mb-6 px-2">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+    <div className="bg-white border border-slate-50 rounded-[2.5rem] p-8 shadow-2xl shadow-slate-200/50 flex flex-col h-full animate-in fade-in duration-700">
+      
+      {/* WIDGET HEADER */}
+      <div className="flex justify-between items-center mb-8 px-1">
+        <div className="flex items-center gap-4">
+          <div className="p-3 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-200">
             <BookOpen size={20} />
           </div>
-          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Recent Research</h3>
+          <div>
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">Recent Research</h3>
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Collective Library</p>
+          </div>
         </div>
-        <Link to="/publications" className="group text-[10px] font-black text-slate-400 hover:text-blue-600 flex items-center gap-2 transition-all uppercase tracking-widest">
-          Library <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
-        </Link>
+        <Link to="/publications" aria-label="View all publications" className="group relative flex items-center justify-center p-2 bg-slate-50 rounded-xl hover:bg-blue-600 transition-all">
+  <ArrowRight 
+    size={18} 
+    className="text-slate-400 group-hover:text-white transition-transform group-hover:translate-x-1" />
+  <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap px-2 py-1 bg-slate-800 text-white text-[10px] font-medium rounded opacity-0 translate-y-[-4px] group-hover:opacity-100 group-hover:translate-y-0 transition-all pointer-events-none shadow-md z-10">
+    View all publications
+    <span className="absolute -top-1 left-1/2 -translate-x-1/2 border-x-4 border-x-transparent border-b-4 border-b-slate-800"></span>
+  </span>
+</Link>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {recentPubs.map(pub => (
-          <div key={pub.id} className="flex flex-col p-4 bg-slate-50 rounded-2xl hover:bg-white hover:shadow-md border border-transparent hover:border-slate-100 transition-all cursor-default">
-             <div className="flex items-center gap-2 mb-2">
-                <span className="text-[9px] font-black text-blue-500 bg-blue-50 px-2 py-0.5 rounded uppercase">
-                  {pub.journal || 'Paper'}
+      {/* PUBLICATION GRID */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-grow">
+        {isLoading ? (
+          [...Array(3)].map((_, i) => (
+            <div key={i} className="h-40 bg-slate-50 rounded-3xl animate-pulse" />
+          ))
+        ) : (
+          recentPubs.map(pub => (
+            <div key={pub.id} className="flex flex-col p-6 bg-slate-50/50 rounded-[2rem] border-2 border-transparent hover:border-blue-100 hover:bg-white transition-all group cursor-default">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-[9px] font-black text-blue-600 bg-blue-100 px-3 py-1 rounded-full uppercase tracking-tighter">
+                  {pub.journal || 'General'}
                 </span>
-                <span className="text-[7px] font-black text-slate-500 bg-blue-50 px-2 py-0.5 rounded ">  {pub.pub_date}</span>
-             </div>
-             <h4 className="text-sm font-bold text-slate-800 line-clamp-2 mb-2 leading-snug">
-               {pub.title}
-             </h4>
-             <div className="mt-auto pt-2 flex items-center gap-2 text-[11px] text-slate-400 font-medium border-t border-slate-100">
-                <div className="w-5 h-5 rounded-full bg-slate-200 flex items-center justify-center text-[8px] font-bold text-slate-500">
-                  {pub.authors?.charAt(0) || 'A'}
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                  {new Date(pub.pub_date).getFullYear()}
+                </span>
+              </div>
+
+              <h4 className="text-sm font-black text-slate-900 line-clamp-2 mb-4 leading-tight group-hover:text-blue-600 transition-colors">
+                {pub.title}
+              </h4>
+
+              <div className="mt-auto pt-4 flex items-center gap-3 border-t border-slate-100/50">
+                <div className="w-6 h-6 rounded-xl bg-slate-900 flex items-center justify-center text-[10px] font-black text-white shadow-sm uppercase">
+                  {pub.authors?.charAt(0) || <User size={12}/>}
                 </div>
-                <span className="truncate">{pub.authors}</span>
-             </div>
-          </div>
-        ))}
+                <span className="text-[10px] font-bold text-slate-500 truncate uppercase tracking-tighter">
+                  {pub.authors}
+                </span>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
 };
 
-export default RecentResearchWidget
+export default RecentResearchWidget;

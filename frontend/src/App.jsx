@@ -33,41 +33,28 @@ const ProtectedRoute = ({ children }) => {
     return children;
 };
 
+axios.interceptors.response.use(
+  (response) => response, // If the request succeeds, do nothing
+  (error) => {
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+      // Kick to Django login page
+      window.location.href = '/login/'; 
+    }
+    return Promise.reject(error);
+  }
+);
+
 
 export default function App() {
   // Fetch wiki sections from API instead of using static window data
-  const [wikiData, setWikiData] = useState([]);
-  const [wikiLoading, setWikiLoading] = useState(true);
-  const [chatMessages, setChatMessages] = useState([]);
-  useEffect(() => {
-    // Fetch wiki sidebar data from Django API
-    fetch('/wiki/api/sidebar/', {
-      headers: {
-        'X-CSRFToken': window.LAB_CONFIG.csrfToken,
-      },
-      credentials: 'same-origin',
-    })
-      .then(res => res.json())
-      .then(data => {
-        setWikiData(data);
-        setWikiLoading(false);
-      })
-      .catch(err => {
-        console.error('Failed to load wiki sidebar:', err);
-        setWikiLoading(false);
-      });
-  }, []);
-
+  const user = window.LAB_CONFIG?.user;
+ 
   return (
     <ToastProvider> 
     <BrowserRouter>
       <div className="flex h-screen w-screen overflow-hidden">
   
-        <Sidebar 
-          wikiSections={wikiData} 
-          user={window.LAB_CONFIG?.user}
-          loading={wikiLoading}
-        />
+        <Sidebar user={user}/>
         
         <main className="flex-grow overflow-y-auto relative bg-gradient-to-bl from-blue-100 to-slate-100">
           <Routes>

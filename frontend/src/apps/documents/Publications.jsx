@@ -107,7 +107,7 @@ export default function PublicationLibrary() {
                   </div>
                 </div>
                 
-                <h2 className="text-3xl font-black text-slate-900 mb-3 leading-tight tracking-tight hover:text-blue-600 transition-colors cursor-pointer">
+                <h2 className="text-3xl font-black text-slate-900 mb-3 leading-tight tracking-tight  transition-colors cursor-pointer">
                   {pub.title}
                 </h2>
                 

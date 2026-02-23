@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, memo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { 
   Wrench, ChevronRight, LogOut, Clock, FileArchive, 
@@ -20,7 +20,7 @@ const fetchWikiSidebar = async () => {
  * Sub-component: NavItem
  * Renders the Section name, then its Pages, then its Sub-sections (Recursive)
  */
-const NavItem = ({ section, level = 0 }) => {
+const NavItem = memo(({ section, level = 0 }) => {
   const [isOpen, setIsOpen] = useState(level < 1);
   const location = useLocation();
 
@@ -84,7 +84,7 @@ const NavItem = ({ section, level = 0 }) => {
       )}
     </div>
   );
-};
+});
 
 /**
  * Sub-component: SidebarIcon (Icon Rail)
@@ -113,6 +113,7 @@ export default function Sidebar({ user }) {
   const [isWikiOpen, setIsWikiOpen] = useState(false);
   const wikiDrawerRef = useRef(null);
   const location = useLocation();
+  const queryClient = useQueryClient();
 
   const { data: wikiSections = [] } = useQuery({
     queryKey: ['wikiSidebar'],
@@ -141,11 +142,20 @@ export default function Sidebar({ user }) {
     document.getElementById('django-logout-form').submit();
   };
 
+  const handleMouseEnter = () => {
+  queryClient.prefetchQuery({
+    queryKey: ['wikiSidebar'],
+    queryFn: fetchWikiSidebar,
+    staleTime: 60000 * 10,
+  });
+};
+
   return (
     <>
       {/* 1. PRIMARY ICON RAIL */}
       <aside className="w-20 flex flex-col items-center py-8 bg-slate-950 text-slate-500 border-r border-slate-800 z-[100] relative h-screen">
         <button 
+          onMouseEnter={handleMouseEnter}
           onClick={() => setIsWikiOpen(!isWikiOpen)}
           className={`z-trigger mb-12 relative transition-all duration-500 active:scale-90 ${isWikiOpen ? 'rotate-10' : ''}`}
         >
@@ -158,13 +168,13 @@ export default function Sidebar({ user }) {
 
         <nav className="flex flex-col gap-8 flex-grow">
           <SidebarIcon to="/" icon={<Home size={22} />} label="Dashboard" />
-          <SidebarIcon to="/calendar" icon={<Calendar size={22} />} label="Schedule" />
+          <SidebarIcon to="/calendar" icon={<Calendar size={22} />} label="Personal Calendar" />
           <SidebarIcon to="/worktime" icon={<Clock size={22} />} label="Worktime" />
-          <SidebarIcon to="/devices" icon={<Wrench size={22} />} label="Equipment" />
-          <SidebarIcon to="/filedrive" icon={<FileArchive size={22} />} label="Drive" />
-          <SidebarIcon to="/inventory" icon={<Box size={22} />} label="Supplies" />
-          <SidebarIcon to="/publications" icon={<GraduationCap size={22} />} label="Library" />
-          <SidebarIcon to="/dicom2nii" icon={<Images size={22} />} label="Media" />
+          <SidebarIcon to="/devices" icon={<Wrench size={22} />} label="Equipment Calendar" />
+          <SidebarIcon to="/filedrive" icon={<FileArchive size={22} />} label="Document Drive" />
+          <SidebarIcon to="/inventory" icon={<Box size={22} />} label="Inventory" />
+          <SidebarIcon to="/publications" icon={<GraduationCap size={22} />} label="Publications" />
+          <SidebarIcon to="/dicom2nii" icon={<Images size={22} />} label="DICOM Converter" />
         </nav>
 
         <div className="mt-auto flex flex-col gap-6 pt-6 border-t border-slate-800">
@@ -201,7 +211,7 @@ export default function Sidebar({ user }) {
         {/* USER CARD */}
         <div className="p-6 bg-slate-50/80 m-6 rounded-[2.5rem] border border-slate-100">
           <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-2xl bg-slate-900 flex items-center justify-center text-white font-black text-xs">
+            <div className="w-10 h-10 rounded-2xl bg-blue-900 flex items-center justify-center text-white font-black text-xs">
               {user?.username?.charAt(0).toUpperCase()}
             </div>
             <div className="flex-grow min-w-0">

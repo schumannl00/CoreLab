@@ -21,7 +21,7 @@ def get_wiki_hierarchy(sections):
         })
     return hierarchy
 
-#@login_required
+@login_required
 def spa_index(request):
     # Prepare the sidebar data using the serializer logic
     root_sections = WikiSection.objects.filter(

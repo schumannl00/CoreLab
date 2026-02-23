@@ -21,7 +21,7 @@ const fetchBookings = async () => {
   const { data } = await axios.get('/devices/api/bookings/');
   return data.map(item => ({
     id: String(item.id),
-    title: `${item.title} (${item.user_name})`,
+    title: `${item.title} (${item.display_name})`,
     start: item.start_time,
     end: item.end_time,
     backgroundColor: DEVICES.find(d => d.id === item.resource)?.color || '#64748b',

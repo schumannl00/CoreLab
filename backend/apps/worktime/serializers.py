@@ -4,15 +4,15 @@ from .models import WorkEntry, CalendarEvent, UnlockRequest
 from django.utils import timezone
 from datetime import date as python_date
 
+from datetime import time
+from django.db.models import Q
+
 class WorkEntrySerializer(serializers.ModelSerializer):
-    # Keep this as read_only
     user = serializers.PrimaryKeyRelatedField(read_only=True)
 
     class Meta:
         model = WorkEntry
         fields = "__all__"
-        # REMOVED UniqueTogetherValidator from here because it causes the "Required" error 
-        # when the user field is read_only.
 
     def validate_hours(self, value):
         if value > 24:
@@ -29,22 +29,28 @@ class WorkEntrySerializer(serializers.ModelSerializer):
         start_time = data.get('start_time')
         end_time = data.get('end_time')
         today = timezone.now().date()
-        
-        duplicate_query = WorkEntry.objects.filter(
-            user=user, 
-            date=date, 
-            start_time=start_time, 
-            end_time=end_time
-        )
-        
-        # If updating an existing entry, ignore the current entry itself
-        if self.instance:
-            duplicate_query = duplicate_query.exclude(pk=self.instance.pk)
-            
-        if duplicate_query.exists():
-            raise serializers.ValidationError("You already have a work entry for this exact time range.")
 
-        # 2. THE VACATION BLOCK
+        # --- 1. OVERLAP & ALL-DAY (TRIP) LOGIC ---
+        # Look for ANY entries on this day
+        existing_on_day = WorkEntry.objects.filter(user=user, date=date)
+        if self.instance:
+            existing_on_day = existing_on_day.exclude(pk=self.instance.pk)
+
+        for entry in existing_on_day:
+            # Scenario A: One of the entries is an "All-Day" (Trip) block (start_time is None)
+            if entry.start_time is None or start_time is None:
+                raise serializers.ValidationError(
+                    f"Conflict on {date}: An all-day entry (Trip or Holiday) already exists or you are trying to add one."
+                )
+            
+            # Scenario B: Both have times, check for overlap
+            # Logic: (StartA < EndB) AND (EndA > StartB)
+            if start_time < entry.end_time and end_time > entry.start_time:
+                raise serializers.ValidationError(
+                    f"Time conflict: You already have a log for {entry.start_time.strftime('%H:%M')} - {entry.end_time.strftime('%H:%M')}."
+                )
+
+        # --- 2. THE VACATION BLOCK ---
         vacation_exists = CalendarEvent.objects.filter(
             user=user,
             event_type='VACATION',
@@ -57,12 +63,11 @@ class WorkEntrySerializer(serializers.ModelSerializer):
                 f"Cannot log time: {date} is marked as VACATION in your calendar."
             )
             
-        # only directly allow edit for the current month: 
+        # --- 3. LOCKING LOGIC ---
         is_past_month = date.year < today.year or (
             date.year == today.year and date.month < today.month)
         
         if is_past_month and not request.user.is_staff:
-        # Check if an approved "UnlockRequest" exists for this user/month
             has_permission = UnlockRequest.objects.filter(
                 user=user,
                 month=date.month,

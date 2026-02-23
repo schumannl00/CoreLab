@@ -93,8 +93,8 @@ DATABASES = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
         'OPTIONS': {
-            # This is crucial: if the DB is busy, wait up to 20 seconds 
-            # before throwing an error. Prevents "DB Locked" crashes.
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            "transaction_mode": "IMMEDIATE",
             'timeout': 20, 
         },
     }

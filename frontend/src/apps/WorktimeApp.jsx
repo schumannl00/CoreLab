@@ -36,13 +36,22 @@ const handleExport = (data) => {
   link.click();
 };
 
+const getFirstOfCurrentMonth = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}-01`; // Guaranteed YYYY-MM-01 in local time
+};
+
+const getToday = () => new Date().toISOString().split('T')[0];
+
 export default function WorkTimeApp() {
   const queryClient = useQueryClient();
   const showToast = useToast();
 
   // 1. FILTER & UI STATE
-  const [filterStart, setFilterStart] = useState('');
-  const [filterEnd, setFilterEnd] = useState('');
+  const [filterStart, setFilterStart] = useState(getFirstOfCurrentMonth());
+  const [filterEnd, setFilterEnd] = useState(getToday());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUnlockOpen, setIsUnlockOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -146,9 +155,16 @@ export default function WorkTimeApp() {
       {/* STATS BENTO */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-white p-8 rounded-[2.5rem] border border-slate-50 shadow-sm flex flex-col justify-between">
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Month</span>
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+            Active Month
+          </span>
           <div className="flex items-baseline gap-2 mt-4">
-            <span className="text-5xl font-black text-slate-900">{stats.monthly}</span>
+           
+            <span className={`text-5xl font-black transition-colors duration-500 ${
+              parseFloat(stats.monthly) >= target ? 'text-orange-500' : 'text-slate-900'
+            }`}>
+              {stats.monthly}
+            </span>
             <span className="text-sm font-bold text-slate-400">/ {target}h</span>
           </div>
         </div>
@@ -179,7 +195,7 @@ export default function WorkTimeApp() {
               <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="bg-transparent text-xs font-black outline-none text-slate-600" />
               <span className="text-slate-300 font-bold">→</span>
               <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="bg-transparent text-xs font-black outline-none text-slate-600" />
-              {(filterStart || filterEnd) && <button onClick={() => {setFilterStart(''); setFilterEnd('')}} className="ml-4 text-blue-600 font-black text-[10px] hover:underline">RESET</button>}
+              {(filterStart || filterEnd) && <button onClick={() => {setFilterStart(getFirstOfCurrentMonth()); setFilterEnd(getToday());}} className="ml-4 text-blue-600 font-black text-[10px] hover:underline">RESET</button>}
            </div>
            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-4">
               Showing {filteredEntries.length} Records • {stats.selection}h Total

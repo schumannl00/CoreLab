@@ -28,8 +28,8 @@ const InventoryDeadlineWidget = () => {
   return (
     <div className="h-full bg-white rounded-[2rem] border border-slate-200 shadow-sm flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="p-5 border-b border-slate-50 flex items-center justify-between bg-slate-50/30">
-        <div className="flex items-center gap-2 font-black text-slate-800 uppercase text-[10px] tracking-widest">
+      <div className="p-5 border-b border-slate-100 bg-slate-200/100 flex items-center justify-between">
+        <div className="flex items-center gap-2 font-black text-slate-800 uppercase text-xs tracking-wider">
           <Clock size={16} className="text-blue-600" />
           Inventory - Upcoming Checks 
         </div>
@@ -90,7 +90,7 @@ const InventoryDeadlineWidget = () => {
             <div className="w-12 h-12 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mb-3">
               <Calendar size={24} />
             </div>
-            <p className="text-[11px] font-black uppercase tracking-tighter">Lab Secure</p>
+            <p className="text-[11px] font-black uppercase tracking-tighter">Lab Up to date</p>
             <p className="text-[10px] font-medium opacity-60">No checks due in the next 48h</p>
           </div>
         )}

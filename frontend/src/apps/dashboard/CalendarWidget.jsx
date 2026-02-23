@@ -86,7 +86,7 @@ const DayViewWidget = () => {
         )}
       </div>
 
-      <Link to="/calendar" className="p-3 text-center text-[11px] font-bold text-blue-600 hover:bg-blue-50 border-t border-slate-50 transition-colors mt-auto">
+      <Link to="/calendar" className="p-4 text-center text-[11px] font-black uppercase tracking-widest text-blue-600 hover:bg-blue-600 hover:text-white transition-all border-t border-slate-50">
         Open Calendar
       </Link>
     </div>

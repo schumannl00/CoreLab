@@ -13,6 +13,7 @@ export default function LabChat() {
     const scrollContainerRef = useRef(null);
     const inputRef = useRef(null);
     const messagesEndRef = useRef(null);
+     
 
     // 1. STATE
     const [editingId, setEditingId] = useState(null);
@@ -40,6 +41,11 @@ export default function LabChat() {
             localStorage.removeItem('labChatDraft');
         }
     });
+    const weeklyNoteCount = useMemo(() => {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 7);
+        return notes.filter(n => new Date(n.created_at) > cutoff).length;
+        }, [notes]);
 
     const deleteMutation = useMutation({
         mutationFn: (id) => axios.delete(`/chat/api/lab-notes/${id}/`),
@@ -74,7 +80,7 @@ export default function LabChat() {
     };
 
     return (
-        <div className="flex flex-col h-full bg-slate-50 rounded-3xl border border-slate-200 shadow-inner overflow-hidden">
+        <div className="flex flex-col h-full bg-gradient-to-t from-slate-100 to-blue-200 rounded-3xl border border-slate-200 shadow-inner overflow-hidden">
             
             {/* HEADER */}
             <div className="p-4 bg-white border-b border-slate-100 flex items-center justify-between">
@@ -83,7 +89,7 @@ export default function LabChat() {
                     Lab Chat / Notes
                 </div>
                 <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-full">
-                    {notes.length} Messages
+                    {weeklyNoteCount} new  {weeklyNoteCount === 1 ? 'Message' : 'Messages'} (last 7 days)
                 </span>
             </div>
 

@@ -136,14 +136,16 @@ export default function DocumentStore() {
         <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
           {/* Search */}
           <div className="relative flex-grow md:max-w-xs group">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-500 transition-colors" size={16} />
+            
             <input
               type="text"
-              placeholder="Filter by name..."
+              placeholder="Filter by name or content..."
               className="w-full pl-12 pr-4 py-3 bg-slate-50 rounded-2xl outline-none font-bold text-sm focus:bg-white border-2 border-transparent focus:border-blue-100 transition-all"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
+            <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors pointer-events-none">
+            <Search className="text-slate-400" size={16} /> </div>
           </div>
 
           {/* Owner Filter */}
@@ -162,7 +164,7 @@ export default function DocumentStore() {
               </option>
             ))}
           </select>
-          {/* Add a chevron so it's obvious it's a dropdown */}
+          
           <ChevronDown size={12} className="absolute right-4 text-slate-300 pointer-events-none" />
         </div>
 
@@ -177,13 +179,14 @@ export default function DocumentStore() {
               <option value="">All Time</option>
               {options.years?.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
+            <ChevronDown size={12} className="absolute right-4 text-slate-300 pointer-events-none" />
           </div>
 
           {/* Upload Button */}
           <button
             onClick={() => document.getElementById("file-input").click()}
             disabled={uploadMutation.isPending}
-            className="bg-slate-900 text-white p-3.5 rounded-2xl hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 disabled:opacity-50"
+            className="bg-slate-900 text-white p-3 rounded-2xl hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 disabled:opacity-50"
           >
             {uploadMutation.isPending ? <Loader2 className="animate-spin" size={20} /> : <Upload size={20} />}
           </button>
@@ -212,7 +215,7 @@ export default function DocumentStore() {
               <div
                 key={doc.id}
                 onClick={() => doc.file.endsWith('.pdf') ? window.open(doc.file, '_blank') : setPreviewDoc(doc)}
-                className={`group flex items-center gap-5 p-6 rounded-[2.5rem] border transition-all cursor-pointer
+                className={`group flex items-center gap-5 p-3 rounded-[2.5rem] border transition-all cursor-pointer
                   ${previewDoc?.id === doc.id ? 'bg-blue-50 border-blue-200 shadow-lg' : 'bg-white border-slate-50 hover:border-slate-200 hover:shadow-md'}
                 `}
               >
@@ -221,7 +224,7 @@ export default function DocumentStore() {
                 </div>
                 
                 <div className="flex-grow min-w-0">
-                  <h3 className="font-black text-slate-800 truncate uppercase tracking-tighter text-base">{doc.title}</h3>
+                  <h3 className="font-bold text-slate-800 truncate uppercase tracking-tighter text-base">{doc.title}</h3>
                   <div className="flex gap-3 mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
                     <span>{doc.owner_display_name}</span>
                     <span className="opacity-30">•</span>

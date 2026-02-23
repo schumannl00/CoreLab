@@ -6,6 +6,8 @@ from django.dispatch import receiver
 from datetime import timedelta
 from django.db.models.signals import post_save
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 User = settings.AUTH_USER_MODEL
 
@@ -56,7 +58,36 @@ class WorkEntry(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.date} - {self.hours}h"
+    
+    def clean(self):
+    # Get other entries for the same user on the same date
+        conflicts = WorkEntry.objects.filter(user=self.user, date=self.date).exclude(pk=self.pk)
+        
+        if conflicts.exists():
+            for conflict in conflicts:
+                # 1. Check if either entry is an "All-Day" event (Trip/Holiday)
+                # Trip entries have start_time=None
+                is_self_allday = self.start_time is None
+                is_conflict_allday = conflict.start_time is None
 
+                if is_self_allday or is_conflict_allday:
+                    raise ValidationError(
+                        f"Conflict on {self.date}: A full-day Trip or Holiday already exists. "
+                        "You cannot book hourly work on top of an all-day event."
+                    )
+
+                # 2. Both are hourly entries - check for time overlap
+                # Ensure both have values before comparing to avoid TypeErrors
+                if self.start_time and self.end_time and conflict.start_time and conflict.end_time:
+                    if self.start_time < conflict.end_time and self.end_time > conflict.start_time:
+                        raise ValidationError(
+                            f"Time overlap on {self.date} with entry: "
+                            f"{conflict.start_time.strftime('%H:%M')} - {conflict.end_time.strftime('%H:%M')}"
+                        )
+    def save(self, *args, **kwargs):
+        self.full_clean() # Force validation before saving
+        super().save(*args, **kwargs)                    
+                        
 
     
 @receiver(post_save, sender=CalendarEvent)
